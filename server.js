@@ -222,13 +222,22 @@ async function checkTeamMember(username) {
   const blox = await fetch(`https://api.blox.link/v4/public/roblox-to-discord/${robloxId}`, {
     headers: { Authorization: BLOXLINK_API_KEY },
   });
-  if (blox.status === 404) throw new PublicError(`${match.name} has no Discord account linked on Bloxlink.`);
-  if (!blox.ok) throw new PublicError("Bloxlink lookup failed for a teammate. Please try again.", 502);
-  const info = await blox.json();
-  const discordIds = info.discordIDs || (info.discordID ? [info.discordID] : []);
-  if (!discordIds.length) throw new PublicError(`${match.name} has no Discord account linked on Bloxlink.`);
+  // A real Roblox user with no Discord link is a warning, not a blocker.
+  const notLinkedWarning = `${match.name} isn't linked to Discord on Bloxlink, so we can't match them automatically. You can still register.`;
+  let discordId = null;
+  let warning = null;
+  if (blox.status === 404) {
+    warning = notLinkedWarning;
+  } else if (!blox.ok) {
+    warning = `We couldn't check ${match.name}'s Discord link right now. You can still register.`;
+  } else {
+    const info = await blox.json();
+    const discordIds = info.discordIDs || (info.discordID ? [info.discordID] : []);
+    if (discordIds.length) discordId = String(discordIds[0]);
+    else warning = notLinkedWarning;
+  }
 
-  return { username: match.name, robloxId, discordId: String(discordIds[0]) };
+  return { username: match.name, robloxId, discordId, warning };
 }
 
 // ---------- country -> timezones (bundled in countries.js, no external API) ----------
@@ -352,6 +361,7 @@ async function handleRegister(req, res) {
 
   const body = await readBody(req);
   const errors = {};
+  const warnings = {};
 
   // Experience: at least one known level
   const experience = Array.isArray(body.experience)
@@ -399,7 +409,9 @@ async function handleRegister(req, res) {
     }
     seen.add(name.toLowerCase());
     try {
-      team.push(await checkTeamMember(name));
+      const member = await checkTeamMember(name);
+      team.push({ username: member.username, robloxId: member.robloxId, discordId: member.discordId });
+      if (member.warning) warnings[`team${i}`] = member.warning;
     } catch (err) {
       errors[`team${i}`] = err instanceof PublicError ? err.message : "Could not check this username. Please try again.";
     }
@@ -419,7 +431,7 @@ async function handleRegister(req, res) {
     timezone,
     team,
   });
-  return sendJson(res, 200, { ok: true });
+  return sendJson(res, 200, { ok: true, warnings: Object.values(warnings) });
 }
 
 // ---------- server ----------
