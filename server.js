@@ -18,6 +18,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { findCountry } = require("./countries");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, "");
@@ -230,36 +231,12 @@ async function checkTeamMember(username) {
   return { username: match.name, robloxId, discordId: String(discordIds[0]) };
 }
 
-// ---------- country -> timezones (restcountries) ----------
-
-const countryCache = new Map();
+// ---------- country -> timezones (bundled in countries.js, no external API) ----------
 
 async function lookupTimezones(query) {
-  const key = query.toLowerCase();
-  if (countryCache.has(key)) return countryCache.get(key);
-
-  const res = await fetch(
-    `https://restcountries.com/v3.1/name/${encodeURIComponent(query)}?fields=name,timezones`
-  );
-  if (res.status === 404) throw new PublicError("Country not found. Check the spelling, then press Enter.", 404);
-  if (!res.ok) throw new PublicError("Could not load timezones right now. Please try again.", 502);
-
-  const matches = await res.json();
-  if (!Array.isArray(matches) || matches.length === 0) {
-    throw new PublicError("Country not found. Check the spelling, then press Enter.", 404);
-  }
-
-  const exact = matches.find(
-    (c) => c.name?.common?.toLowerCase() === key || c.name?.official?.toLowerCase() === key
-  );
-  const pick = exact || matches[0];
-
-  const timezones = pick.timezones || [];
-  if (!timezones.length) throw new PublicError("No timezones are listed for that country.", 404);
-
-  const out = { country: pick.name.common, timezones };
-  countryCache.set(key, out);
-  return out;
+  const country = findCountry(query);
+  if (!country) throw new PublicError("Country not found. Check the spelling, then press Enter.", 404);
+  return { country: country.name, timezones: country.zones };
 }
 
 // ---------- recruit storage (saved to recruits.json) ----------
