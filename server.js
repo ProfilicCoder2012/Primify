@@ -245,11 +245,14 @@ async function lookupTimezones(query) {
   if (!res.ok) throw new PublicError("Could not load timezones right now. Please try again.", 502);
 
   const matches = await res.json();
+  if (!Array.isArray(matches) || matches.length === 0) {
+    throw new PublicError("Country not found. Check the spelling, then press Enter.", 404);
+  }
+
   const exact = matches.find(
     (c) => c.name?.common?.toLowerCase() === key || c.name?.official?.toLowerCase() === key
   );
   const pick = exact || matches[0];
-  if (!pick) throw new PublicError("Country not found. Check the spelling, then press Enter.", 404);
 
   const timezones = pick.timezones || [];
   if (!timezones.length) throw new PublicError("No timezones are listed for that country.", 404);
