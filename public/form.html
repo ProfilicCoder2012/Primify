@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recruitment Form · Guts &amp; Blackpowder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --ink:#0A0908;
+  --panel:#0D0B09;
+  --neon:#FF6A2B;
+  --neon-soft:rgba(255,106,43,.55);
+  --parch:#EFE4CC;
+  --mute:#B7A994;
+  --dim:#7E7263;
+  --brass:#C9A46A;
+  --line:#3A332B;
+  --line-2:#4A4035;
+  --ok:#3FD67A;
+  --ok-soft:rgba(63,214,122,.14);
+  --err:#FF8A66;
+  --display:"Big Shoulders Display","Arial Narrow",sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;
+  min-height:100dvh;
+  background:var(--ink) url("/assets/bg-form.png") center / contain no-repeat fixed;
+  color:var(--parch);
+  font:400 15px/1.6 var(--body);
+  display:grid;
+  place-items:center;
+  padding:max(20px, env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) max(20px, env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px));
+}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.25), rgba(0,0,0,.8));pointer-events:none}
+
+.card{
+  position:relative;
+  width:min(680px,100%);
+  margin:0 auto;
+  background:rgba(8,7,6,.95);
+  border:1.5px solid var(--neon);
+  border-radius:6px;
+  padding:clamp(26px,4.5vw,42px) clamp(20px,4.5vw,40px);
+  box-shadow:0 0 0 1px rgba(255,106,43,.15), 0 0 18px 2px var(--neon-soft), 0 0 60px 6px rgba(255,106,43,.18), inset 0 0 28px rgba(255,106,43,.08);
+}
+
+/* header */
+.head{text-align:center}
+.logo{width:52px;height:52px;margin:0 auto 4px;display:block;filter:drop-shadow(0 0 8px var(--neon-soft))}
+.kicker{margin:0;font:500 11px/1 var(--body);letter-spacing:.3em;text-transform:uppercase;color:var(--neon)}
+h1{
+  margin:10px 0 12px;
+  font:900 clamp(40px,8vw,58px)/.95 var(--display);
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  color:var(--parch);
+  text-shadow:0 0 10px rgba(255,106,43,.6), 0 0 28px rgba(255,106,43,.35);
+}
+.intro{margin:0 auto;max-width:52ch;color:var(--mute);font-size:14.5px;line-height:1.7}
+.intro strong{color:var(--parch);font-weight:600}
+.rule{height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);margin:24px 0 28px;opacity:.6}
+
+.notice{text-align:center;color:var(--mute);font:500 13px/1.5 var(--mono);letter-spacing:.04em}
+.gate{text-align:center}
+.gate p{color:var(--mute);margin:0 0 20px}
+
+/* fields */
+.field{margin-bottom:24px}
+.lbl{display:block;margin:0 0 9px;font:500 12px/1.2 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+.req{color:var(--neon);margin-right:5px}
+.hint{margin:7px 0 0;font:400 12px/1.5 var(--body);color:var(--dim)}
+.err-msg{margin:7px 0 0;font:500 12.5px/1.5 var(--body);color:var(--err);min-height:0}
+.err-msg:empty{display:none}
+
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.input-wrap{position:relative;flex:1 1 240px;min-width:0}
+.input{
+  width:100%;
+  background:var(--panel);
+  border:1px solid var(--line-2);
+  color:var(--parch);
+  padding:12px 14px 12px 42px;
+  border-radius:3px;
+  font:400 15px/1.4 var(--body);
+  transition:border-color .2s, box-shadow .2s;
+}
+.input.plain{padding-left:14px}
+.input[readonly]{border-style:dashed;color:var(--parch);cursor:default}
+.input:focus{outline:none;border-color:var(--neon);box-shadow:0 0 0 3px rgba(255,106,43,.18)}
+.input:focus[readonly]{border-color:var(--line-2);box-shadow:none}
+.input.ok{border-color:var(--ok);box-shadow:0 0 0 1px rgba(63,214,122,.25)}
+.input::placeholder{color:#6A5F52}
+
+/* green tick: draws itself when shown */
+.tick{width:18px;height:18px;flex:none;opacity:0;transform:scale(.5);transition:opacity .2s, transform .25s}
+.tick path{stroke:var(--ok);stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:30}
+.tick.on{opacity:1;transform:scale(1)}
+.tick.on path{animation:draw .5s .08s ease forwards}
+.input-wrap .tick{position:absolute;left:13px;top:50%;margin-top:-9px}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+.link-btn{
+  appearance:none;background:none;border:0;padding:4px 0;margin:0;
+  color:var(--neon);font:500 13px/1.2 var(--body);cursor:pointer;white-space:nowrap;
+}
+.link-btn:hover{text-decoration:underline;text-underline-offset:3px}
+.link-btn:focus-visible{outline:2px solid var(--parch);outline-offset:3px;border-radius:2px}
+
+/* multiple-choice chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  appearance:none;cursor:pointer;
+  flex:1 1 110px;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--panel);
+  border:1px solid var(--line-2);
+  color:var(--mute);
+  padding:12px 12px;
+  border-radius:3px;
+  font:600 14px/1 var(--body);
+  transition:border-color .2s, color .2s, background .2s, box-shadow .2s;
+}
+.chip:hover{border-color:var(--mute)}
+.chip:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.chip .tick{width:16px;height:16px}
+.chip[aria-pressed="true"]{border-color:var(--ok);color:var(--ok);background:var(--ok-soft);box-shadow:0 0 14px rgba(63,214,122,.22)}
+.chip[aria-pressed="true"] .tick{opacity:1;transform:scale(1)}
+.chip[aria-pressed="true"] .tick path{animation:draw .5s .08s ease forwards}
+
+/* teammates */
+.team{background:var(--panel);border:1px solid var(--line-2);border-radius:3px;padding:6px 16px}
+.team-slot{padding:12px 0}
+.split{border:0;border-top:1px dashed var(--line-2);margin:0}
+
+/* declaration + register */
+.declare{
+  display:flex;gap:12px;align-items:flex-start;cursor:pointer;
+  padding:16px;background:var(--panel);border:1px solid var(--line-2);border-radius:3px;
+  color:var(--mute);font-size:14px;line-height:1.6;
+}
+.declare input{appearance:none;flex:none;width:20px;height:20px;margin:1px 0 0;border:1.5px solid var(--neon);border-radius:3px;background:transparent;cursor:pointer;position:relative}
+.declare input:checked{background:var(--ok);border-color:var(--ok);box-shadow:0 0 12px rgba(63,214,122,.4)}
+.declare input:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:11px;border:solid #0A0908;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.declare input:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.declare strong{color:var(--parch);font-weight:600}
+
+.btn{
+  appearance:none;border:0;cursor:pointer;
+  width:100%;
+  display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  margin-top:8px;padding:16px 22px;
+  background:transparent;color:var(--neon);
+  border:1.5px solid var(--neon);border-radius:3px;
+  font:800 17px/1 var(--display);text-transform:uppercase;letter-spacing:.2em;
+  text-shadow:0 0 8px var(--neon-soft);
+  box-shadow:0 0 14px var(--neon-soft), inset 0 0 12px rgba(255,106,43,.1);
+  transition:background .18s, color .18s, box-shadow .18s, transform .12s, opacity .3s;
+  text-decoration:none;
+}
+.btn:hover:not(:disabled){background:var(--neon);color:#120602;text-shadow:none;box-shadow:0 0 26px var(--neon), 0 0 60px rgba(255,106,43,.35)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.99)}
+.btn:focus-visible{outline:2px solid var(--parch);outline-offset:4px}
+.btn:disabled{opacity:.3;cursor:not-allowed;box-shadow:none;text-shadow:none}
+.btn .arrow{transition:transform .18s}
+.btn:hover:not(:disabled) .arrow{transform:translateX(4px)}
+
+.banner{margin:14px 0 0;text-align:center}
+
+/* success */
+.done{text-align:center;padding:14px 0 6px}
+.done .tick{width:56px;height:56px;margin:0 auto 14px;opacity:1;transform:none}
+.done .tick path{stroke-width:2.2;animation:draw .7s .1s ease forwards}
+.done h2{margin:0 0 10px;font:900 34px/1 var(--display);text-transform:uppercase;color:var(--parch);letter-spacing:.03em}
+.done p{margin:0 auto;max-width:44ch;color:var(--mute)}
+
+@media (prefers-reduced-motion: reduce){
+  .tick path{animation:none!important;stroke-dashoffset:0}
+}
+</style>
+</head>
+<body>
+
+<main class="card">
+  <header class="head">
+    <svg class="logo" viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="#FF6A2B" stroke-width="2.4" stroke-linecap="round">
+      <path d="M36 6 L62 16 V36 C62 52 50 62 36 66 C22 62 10 52 10 36 V16 Z" stroke-linejoin="round"/>
+      <path d="M22 50 L52 20"/>
+      <path d="M50 50 L20 20"/>
+      <circle cx="36" cy="35" r="4.5" fill="#FF6A2B" stroke="none"/>
+    </svg>
+    <p class="kicker">Guts &amp; Blackpowder · PvP Muster</p>
+    <h1>Recruitment Form</h1>
+    <p class="intro">
+      Everything you enter here goes <strong>straight to the event organizers</strong>, so be honest.
+      Wrong details can mean unfair matchups or a disqualification.
+    </p>
+  </header>
+  <div class="rule" aria-hidden="true"></div>
+
+  <p class="notice" id="loading">Checking your verification...</p>
+
+  <section class="gate" id="gate" hidden>
+    <p>You need to verify your Roblox and Discord accounts before you can register.</p>
+    <a class="btn" href="/verification"><span>Go to verification</span><span class="arrow" aria-hidden="true">→</span></a>
+  </section>
+
+  <form id="form" novalidate hidden>
+
+    <!-- Roblox (locked to verified account) -->
+    <div class="field">
+      <label class="lbl" for="roblox"><span class="req">*</span>Roblox Username</label>
+      <div class="row">
+        <div class="input-wrap">
+          <svg class="tick on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+          <input class="input" id="roblox" type="text" readonly tabindex="-1" aria-readonly="true">
+        </div>
+        <button class="link-btn" type="button" id="wrong">Wrong Username?</button>
+      </div>
+    </div>
+
+    <!-- Discord (locked to verified account) -->
+    <div class="field">
+      <label class="lbl" for="discord"><span class="req">*</span>Discord Username</label>
+      <div class="row">
+        <div class="input-wrap">
+          <svg class="tick on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+          <input class="input" id="discord" type="text" readonly tabindex="-1" aria-readonly="true">
+        </div>
+        <button class="link-btn" type="button" id="wrong2">Wrong Username?</button>
+      </div>
+    </div>
+
+    <!-- Experience -->
+    <div class="field">
+      <span class="lbl"><span class="req">*</span>Experience</span>
+      <div class="chips" id="exp" role="group" aria-label="Experience">
+        <button class="chip" type="button" data-value="Beginner" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Beginner</span></button>
+        <button class="chip" type="button" data-value="Intermediate" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Intermediate</span></button>
+        <button class="chip" type="button" data-value="Veteran" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Veteran</span></button>
+      </div>
+      <p class="hint">Pick every level that fits you.</p>
+      <p class="err-msg" id="err-experience"></p>
+    </div>
+
+    <!-- Country -->
+    <div class="field">
+      <label class="lbl" for="country"><span class="req">*</span>Country</label>
+      <div class="input-wrap">
+        <svg class="tick" id="tick-country" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+        <input class="input" id="country" type="text" autocomplete="country-name" placeholder="Type your country, then press Enter">
+      </div>
+      <p class="hint" id="country-status">Press Enter to confirm.</p>
+      <p class="err-msg" id="err-country"></p>
+    </div>
+
+    <!-- Timezone (fetched for the chosen country) -->
+    <div class="field">
+      <span class="lbl"><span class="req">*</span>Timezone</span>
+      <div class="chips" id="tz-options" hidden></div>
+      <p class="hint" id="tz-hint">Confirm your country to see its timezones.</p>
+      <p class="err-msg" id="err-timezone"></p>
+    </div>
+
+    <!-- Preferred team -->
+    <div class="field">
+      <span class="lbl">Preferred Team</span>
+      <div class="team">
+        <div class="team-slot">
+          <input class="input plain" id="tm0" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 1">
+          <p class="hint">Enter their Roblox username, not Discord.</p>
+          <p class="err-msg" id="err-team0"></p>
+        </div>
+        <hr class="split">
+        <div class="team-slot">
+          <input class="input plain" id="tm1" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 2">
+          <p class="hint">Enter their Roblox username, not Discord.</p>
+          <p class="err-msg" id="err-team1"></p>
+        </div>
+        <hr class="split">
+        <div class="team-slot">
+          <input class="input plain" id="tm2" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 3">
+          <p class="hint">Enter their Roblox username, not Discord.</p>
+          <p class="err-msg" id="err-team2"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Declaration -->
+    <div class="field">
+      <label class="declare" for="declare">
+        <input type="checkbox" id="declare">
+        <span><span class="req">*</span>I confirm that everything above is accurate and may be sent to the event organizers. I accept responsibility for any false information that leads to unfair matchups or disqualification.</span>
+      </label>
+    </div>
+
+    <p class="err-msg banner" id="err-general"></p>
+
+    <button class="btn" id="register" type="submit" disabled>
+      <span id="register-label">Register</span><span class="arrow" aria-hidden="true">→</span>
+    </button>
+  </form>
+
+  <section class="done" id="done" hidden>
+    <svg class="tick on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+    <h2>Registration received</h2>
+    <p>The organizers have your details. Watch for updates from them. See you on the field.</p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const CHECK_SVG = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+
+const state = {
+  verified: false,
+  experience: new Set(),
+  confirmed: false,
+  country: null,
+  timezone: null,
+};
+
+function setErr(id, msg) { const el = $(id); if (el) el.textContent = msg || ""; }
+function clearErrs() { document.querySelectorAll(".err-msg").forEach(el => (el.textContent = "")); }
+
+function refresh() {
+  const ready = state.verified && state.experience.size > 0 && state.confirmed && !!state.timezone && $("declare").checked;
+  $("register").disabled = !ready;
+}
+
+// ---- verification gate ----
+(async () => {
+  try {
+    const res = await fetch("/api/form/session", { cache: "no-store" });
+    if (!res.ok) throw new Error("not verified");
+    const s = await res.json();
+    $("roblox").value = s.roblox;
+    $("discord").value = s.discord;
+    state.verified = true;
+    $("form").hidden = false;
+  } catch {
+    $("gate").hidden = false;
+  }
+  $("loading").hidden = true;
+  refresh();
+})();
+
+// "Wrong Username?" sends them back to verification
+$("wrong").addEventListener("click", () => (location.href = "/verification"));
+$("wrong2").addEventListener("click", () => (location.href = "/verification"));
+
+// ---- experience: multi-select ----
+document.querySelectorAll("#exp .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    const value = chip.dataset.value;
+    const on = chip.getAttribute("aria-pressed") !== "true";
+    chip.setAttribute("aria-pressed", String(on));
+    if (on) state.experience.add(value);
+    else state.experience.delete(value);
+    setErr("err-experience", "");
+    refresh();
+  });
+});
+
+// ---- country: confirm on Enter ----
+const countryEl = $("country");
+
+function resetCountry() {
+  state.confirmed = false;
+  state.country = null;
+  state.timezone = null;
+  $("tick-country").classList.remove("on");
+  countryEl.classList.remove("ok");
+  $("tz-options").hidden = true;
+  $("tz-options").innerHTML = "";
+  $("tz-hint").textContent = "Confirm your country to see its timezones.";
+  refresh();
+}
+
+function renderTimezones(list) {
+  const box = $("tz-options");
+  box.innerHTML = "";
+  state.timezone = null;
+  list.forEach(tz => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.setAttribute("aria-pressed", "false");
+    chip.innerHTML = CHECK_SVG;
+    const label = document.createElement("span");
+    label.textContent = tz;
+    chip.append(label);
+    chip.addEventListener("click", () => {
+      box.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", "false"));
+      chip.setAttribute("aria-pressed", "true");
+      state.timezone = tz;
+      setErr("err-timezone", "");
+      refresh();
+    });
+    box.append(chip);
+  });
+  box.hidden = false;
+  $("tz-hint").textContent = "Choose the one that matches you.";
+}
+
+async function confirmCountry(value) {
+  setErr("err-country", "");
+  if (value.length < 2) {
+    setErr("err-country", "Type your country, then press Enter.");
+    return;
+  }
+  $("country-status").textContent = "Loading timezones...";
+  try {
+    const res = await fetch(`/api/form/timezones?country=${encodeURIComponent(value)}`, { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not load timezones.");
+    state.country = data.country;
+    state.confirmed = true;
+    countryEl.value = data.country;
+    countryEl.classList.add("ok");
+    $("tick-country").classList.add("on");
+    renderTimezones(data.timezones);
+  } catch (err) {
+    resetCountry();
+    setErr("err-country", err.message);
+  } finally {
+    $("country-status").textContent = state.confirmed ? "" : "Press Enter to confirm.";
+    refresh();
+  }
+}
+
+countryEl.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  confirmCountry(countryEl.value.trim());
+});
+countryEl.addEventListener("input", () => {
+  if (state.confirmed) resetCountry();
+});
+
+// ---- declaration ----
+$("declare").addEventListener("change", () => {
+  setErr("err-general", "");
+  refresh();
+});
+
+// ---- submit ----
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if ($("register").disabled) return;
+  clearErrs();
+  $("register").disabled = true;
+  $("register-label").textContent = "Submitting...";
+
+  const payload = {
+    experience: [...state.experience],
+    country: state.country,
+    timezone: state.timezone,
+    team: [$("tm0").value, $("tm1").value, $("tm2").value],
+    confirmed: $("declare").checked,
+  };
+
+  try {
+    const res = await fetch("/api/form/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok && data.ok) {
+      $("form").hidden = true;
+      $("done").hidden = false;
+      return;
+    }
+    if (res.status === 401) {
+      $("form").hidden = true;
+      $("gate").hidden = false;
+      return;
+    }
+    if (data.errors) {
+      for (const [key, msg] of Object.entries(data.errors)) setErr("err-" + key, msg);
+    }
+    setErr("err-general", data.error || (data.errors ? "Please fix the highlighted fields." : "Something went wrong. Please try again."));
+  } catch {
+    setErr("err-general", "Network error. Please try again.");
+  } finally {
+    $("register-label").textContent = "Register";
+    refresh();
+  }
+});
+</script>
+</body>
+</html>
