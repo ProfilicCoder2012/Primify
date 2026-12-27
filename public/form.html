@@ -119,7 +119,8 @@ h1{
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{
   appearance:none;cursor:pointer;
-  flex:1 1 110px;
+  flex:0 0 auto;
+  white-space:nowrap;
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   background:var(--panel);
   border:1px solid var(--line-2);
@@ -129,6 +130,7 @@ h1{
   font:600 14px/1 var(--body);
   transition:border-color .2s, color .2s, background .2s, box-shadow .2s;
 }
+.chips.equal .chip{flex:1 1 0}
 .chip:hover{border-color:var(--mute)}
 .chip:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
 .chip .tick{width:16px;height:16px}
@@ -181,6 +183,8 @@ h1{
 .done .tick path{stroke-width:2.2;animation:draw .7s .1s ease forwards}
 .done h2{margin:0 0 10px;font:900 34px/1 var(--display);text-transform:uppercase;color:var(--parch);letter-spacing:.03em}
 .done p{margin:0 auto;max-width:44ch;color:var(--mute)}
+.done-warn{list-style:none;margin:20px auto 0;padding:14px 18px;max-width:52ch;border:1px solid var(--brass);background:rgba(201,164,106,.08);border-radius:3px;text-align:left;color:#F2C15C;font-size:14px;line-height:1.6}
+.done-warn li{margin:4px 0}
 
 @media (prefers-reduced-motion: reduce){
   .tick path{animation:none!important;stroke-dashoffset:0}
@@ -242,7 +246,7 @@ h1{
     <!-- Experience -->
     <div class="field">
       <span class="lbl"><span class="req">*</span>Experience</span>
-      <div class="chips" id="exp" role="group" aria-label="Experience">
+      <div class="chips equal" id="exp" role="group" aria-label="Experience">
         <button class="chip" type="button" data-value="Beginner" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Beginner</span></button>
         <button class="chip" type="button" data-value="Intermediate" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Intermediate</span></button>
         <button class="chip" type="button" data-value="Veteran" aria-pressed="false"><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span>Veteran</span></button>
@@ -313,6 +317,7 @@ h1{
     <svg class="tick on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
     <h2>Registration received</h2>
     <p>The organizers have your details. Watch for updates from them. See you on the field.</p>
+    <ul class="done-warn" id="done-warnings" hidden></ul>
   </section>
 </main>
 
@@ -477,6 +482,16 @@ $("form").addEventListener("submit", async e => {
     const data = await res.json().catch(() => ({}));
 
     if (res.ok && data.ok) {
+      // Teammates not linked on Bloxlink: registration still went through, so list the notes
+      const notes = data.warnings || [];
+      const list = $("done-warnings");
+      list.innerHTML = "";
+      notes.forEach(msg => {
+        const li = document.createElement("li");
+        li.textContent = msg;
+        list.append(li);
+      });
+      list.hidden = notes.length === 0;
       $("form").hidden = true;
       $("done").hidden = false;
       return;
