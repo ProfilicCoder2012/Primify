@@ -437,8 +437,65 @@ function placeRegistrant(state, player, listedIds, warnings) {
   }
 }
 
+// Compares a registrant's picks with the team they already sit in (someone listed them earlier).
+// Returns null when there is no clash.
+//  - entire: none of the existing teammates are in the picks (a completely different team)
+//  - differing: existing teammates the registrant did not pick
+function findConflict(state, player, pickIds) {
+  const team = player.teamId ? findTeam(state, player.teamId) : null;
+  if (!team || !pickIds.length) return null;
+  const others = team.slots.filter((id) => id && id !== player.robloxId);
+  const picks = new Set(pickIds);
+  const differing = others.filter((id) => !picks.has(id));
+  if (!differing.length) return null;
+  return {
+    team,
+    others,
+    differing,
+    entire: differing.length === others.length,
+  };
+}
+
+// Rules for a clash:
+//  - 2 or 3 people differ (not an entire-team clash): registration is Pending for an admin to fix.
+//  - 1 person differs: that person is removed from the team (left with no team), and the picks join.
+//  - entire team differs: the registrant leaves the old team and starts a new one from their picks.
+// choice "existing" keeps the registrant in their current team and adds nothing from the picks.
+// choice "chosen" applies the rules above.
+function resolveConflict(state, player, listedIds, conflict, choice, warnings) {
+  const { team, differing, entire } = conflict;
+
+  if (!entire && differing.length >= 2) {
+    player.pending = true;
+    player.pendingNote = `Picks clash with Team #${team.serial}`;
+    warnings.push(`Your registration is Pending because your picks clash with Team #${team.serial}. An organizer will sort it out.`);
+    return;
+  }
+
+  if (choice === "existing") {
+    warnings.push(`You stayed in Team #${team.serial}, so your other picks were not added.`);
+    return;
+  }
+
+  if (entire) {
+    team.slots[team.slots.indexOf(player.robloxId)] = null;
+    player.teamId = null;
+  } else {
+    const removedId = differing[0];
+    const removed = state.players[removedId];
+    team.slots[team.slots.indexOf(removedId)] = null;
+    if (removed) {
+      removed.teamId = null;
+      if (!removed.registered) delete state.players[removedId]; // same rule as the admin remove
+      warnings.push(`${removed.roblox} was removed from Team #${team.serial}.`);
+    }
+  }
+  placeRegistrant(state, player, listedIds, warnings);
+}
+
 // Applies one registration to the state. Used for new sign-ups and for the one-time migration.
-function applyRegistration(state, reg, warnings) {
+// choice is "existing" or "chosen" when the registrant clashes with a team (see resolveConflict).
+function applyRegistration(state, reg, warnings, choice) {
   const id = String(reg.robloxId);
   const player = ensurePlayer(state, id, reg.roblox, reg.discordId);
   Object.assign(player, {
@@ -453,6 +510,8 @@ function applyRegistration(state, reg, warnings) {
     timezone: reg.timezone || null,
     submittedAt: reg.submittedAt,
     picks: (reg.team || []).map((t) => String(t.robloxId)),
+    pending: false,
+    pendingNote: null,
   });
 
   const listedIds = [];
@@ -461,6 +520,9 @@ function applyRegistration(state, reg, warnings) {
     ensurePlayer(state, tid, t.username, t.discordId);
     listedIds.push(tid);
   }
+
+  const conflict = findConflict(state, player, listedIds);
+  if (conflict) return resolveConflict(state, player, listedIds, conflict, choice || "existing", warnings);
   placeRegistrant(state, player, listedIds, warnings);
 }
 
@@ -471,7 +533,7 @@ function teamStatus(state, team) {
   const filled = team.slots.filter(Boolean).map((id) => state.players[id]).filter(Boolean);
   const members = filled.map((p) => ({
     p,
-    confirmed: p.registered && filled.every((o) => o === p || p.picks.includes(o.robloxId)),
+    confirmed: p.registered && !p.pending && filled.every((o) => o === p || p.picks.includes(o.robloxId)),
   }));
   const full = team.slots.every(Boolean) && filled.length === TEAM_SIZE;
   return { members, confirmed: full && members.every((m) => m.confirmed) };
@@ -740,13 +802,22 @@ async function handleRegister(req, res) {
   if (Object.keys(errors).length) return sendJson(res, 422, { ok: false, errors });
 
   const placementWarnings = [];
-  await withState((state) => {
+  const resolve = body.resolve === "existing" || body.resolve === "chosen" ? body.resolve : null;
+  const outcome = await withState((state) => {
     if (state.players[robloxId]?.registered) {
       throw new PublicError("You're already registered for this event.", 409);
     }
     if (Object.values(state.players).some((p) => p.registered && p.discordId === session.discordId)) {
       throw new PublicError("This Discord account is already registered for this event.", 409);
     }
+
+    // Clash with a team someone already put them in? Ask first, and change nothing yet.
+    const placeholder = state.players[robloxId];
+    const conflict = placeholder ? findConflict(state, placeholder, team.map((t) => t.robloxId)) : null;
+    if (conflict && !resolve) {
+      return { conflict: conflictView(state, conflict, team) };
+    }
+
     applyRegistration(
       state,
       {
@@ -762,13 +833,94 @@ async function handleRegister(req, res) {
         submittedAt: new Date().toISOString(),
         team,
       },
-      placementWarnings
+      placementWarnings,
+      resolve
     );
+    return { ok: true };
   });
 
+  if (outcome.conflict) return sendJson(res, 409, { ok: false, conflict: outcome.conflict });
   return sendJson(res, 200, {
     ok: true,
     warnings: [...Object.values(warnings), ...placementWarnings],
+  });
+}
+
+// What the conflict popup needs. Names only, no IDs.
+function conflictView(state, conflict, team) {
+  const name = (id) => state.players[id]?.roblox || team.find((t) => t.robloxId === id)?.username || id;
+  const picks = team.map((t) => t.robloxId);
+  const pending = !conflict.entire && conflict.differing.length >= 2;
+  return {
+    teamSerial: conflict.team.serial,
+    members: conflict.others.map(name),
+    picks: picks.map(name),
+    entire: conflict.entire,
+    pending,
+    removed: !conflict.entire && !pending ? name(conflict.differing[0]) : null,
+  };
+}
+
+// Teammate preview: checks one typed name and returns the avatar card details
+async function handleTeammate(req, res, url) {
+  if (!readSession(req)) return sendJson(res, 401, { ok: false, error: "Verify your accounts first." });
+  const name = String(url.searchParams.get("name") || "").trim();
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) {
+    return sendJson(res, 422, { ok: false, error: "Roblox usernames are 3 to 20 letters, numbers or underscores." });
+  }
+  const member = await checkTeamMember(name);
+  const headshot = await robloxHeadshot(member.robloxId);
+  return sendJson(res, 200, {
+    ok: true,
+    username: member.username,
+    robloxId: member.robloxId,
+    headshot,
+    warning: member.warning || null,
+  });
+}
+
+// Roblox username search for the red-cross option on the teammate card
+async function handleTeammateSearch(req, res, url) {
+  if (!readSession(req)) return sendJson(res, 401, { ok: false, error: "Verify your accounts first." });
+  const q = String(url.searchParams.get("q") || "").trim();
+  if (q.length < 3 || q.length > 20 || !/^[A-Za-z0-9_]+$/.test(q)) return sendJson(res, 200, { ok: true, results: [] });
+
+  let users = [];
+  try {
+    const r = await fetch(
+      `https://users.roblox.com/v1/users/search?keyword=${encodeURIComponent(q)}&limit=10`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!r.ok) throw new Error(`Roblox search returned ${r.status}`);
+    users = ((await r.json()).data || []).slice(0, 10);
+  } catch (err) {
+    console.error("Roblox search failed:", err.message);
+    return sendJson(res, 502, { ok: false, error: "Roblox search is unavailable right now. Type the exact username instead." });
+  }
+
+  // One request for all the headshots
+  const heads = new Map();
+  if (users.length) {
+    try {
+      const ids = users.map((u) => String(u.id)).join(",");
+      const r = await fetch(
+        `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids}&size=150x150&format=Png&isCircular=false`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (r.ok) for (const d of (await r.json()).data || []) if (d.imageUrl) heads.set(String(d.targetId), d.imageUrl);
+    } catch {
+      // headshots are optional; the list still works without them
+    }
+  }
+
+  return sendJson(res, 200, {
+    ok: true,
+    results: users.map((u) => ({
+      robloxId: String(u.id),
+      username: u.name,
+      displayName: u.displayName || null,
+      headshot: heads.get(String(u.id)) || null,
+    })),
   });
 }
 
@@ -882,6 +1034,8 @@ function memberView(p, confirmed, image) {
     registered: p.registered,
     verified: p.registered,
     confirmed,
+    pending: !!p.pending,
+    pendingNote: p.pendingNote || null,
     submittedAt: p.submittedAt,
     experience: p.experience,
     country: p.country,
@@ -953,6 +1107,8 @@ async function handleAdminRecruit(req, res, url) {
     robloxId: p.robloxId,
     roblox: p.roblox,
     record: {
+      pending: !!p.pending,
+      pendingNote: p.pendingNote || null,
       submittedAt: p.submittedAt,
       username: p.username,
       discord: p.discord,
@@ -993,6 +1149,17 @@ async function handleAdminAction(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // Clears the Pending mark once an organizer has sorted the team out
+  if (pathname === "/api/admin/player/resolve") {
+    await withState((state) => {
+      const p = state.players[robloxId];
+      if (!p) throw new PublicError("That player doesn't exist any more.", 404);
+      p.pending = false;
+      p.pendingNote = null;
+    });
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (pathname === "/api/admin/team/add") {
     const slotIndex = Number(body.slotIndex);
     await withState((state) => {
@@ -1023,6 +1190,9 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "POST" && pathname === "/api/form/register") return await handleRegister(req, res);
     if (req.method === "POST" && pathname.startsWith("/api/admin/")) return await handleAdminAction(req, res, pathname);
+    if (req.method === "POST" && pathname.startsWith("/api/form/")) {
+      return sendJson(res, 404, { ok: false, error: "Not found" });
+    }
     // HEAD is allowed so uptime monitors (which send HEAD) get a normal answer
     if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Method not allowed" });
 
@@ -1047,6 +1217,8 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/api/form/session") return handleSession(req, res);
     if (pathname === "/api/form/timezones") return await handleTimezones(req, res, url);
+    if (pathname === "/api/form/teammate") return await handleTeammate(req, res, url);
+    if (pathname === "/api/form/search") return await handleTeammateSearch(req, res, url);
 
     if (pathname === "/api/admin/session") {
       const admin = requireAdmin(req, res);
