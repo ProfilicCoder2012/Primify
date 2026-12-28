@@ -709,6 +709,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
 
     if (pathname === "/") return redirect(res, "/verification");
+    if (pathname === "/healthz") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end("ok");
+    }
     if (pathname === "/verification") return sendFile(res, path.join(PUBLIC_DIR, "verification.html"));
     if (pathname === "/form") return sendFile(res, path.join(PUBLIC_DIR, "form.html"));
     if (pathname === "/admin") return sendFile(res, path.join(PUBLIC_DIR, "admin.html"));
