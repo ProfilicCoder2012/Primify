@@ -77,7 +77,7 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
   background:rgba(8,7,6,.92);
   box-shadow:0 0 14px rgba(255,106,43,.28), inset 0 0 22px rgba(255,106,43,.06);
 }
-/* Developer's note: team numbers are serial, in order of first registration */
+/* team numbers are serial, in order of first registration */
 .team-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .team-title{margin:0;font:900 32px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;text-shadow:0 0 10px rgba(255,106,43,.35)}
 .badge{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;border:1px solid;border-radius:2px}
@@ -85,15 +85,25 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
 .badge.no{color:var(--mute);border-color:var(--line)}
 
 .cols{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:12px}
-.cell{min-width:0;text-align:center}
+.cell{min-width:0;text-align:center;border-radius:6px;padding:6px 4px 8px;border:1px solid transparent;transition:background .15s,border-color .15s}
+.cell.slot{cursor:pointer}
+.cell.slot:focus-visible{outline:2px solid var(--parch);outline-offset:2px}
+.cell.slot:hover{background:rgba(255,106,43,.04)}
+.cell.is-selected{background:rgba(255,106,43,.1);border-color:var(--neon);box-shadow:inset 0 0 14px rgba(255,106,43,.15)}
+.cell.is-selected .name{font-weight:900;color:#fff}
 .photo{
   display:block;width:100%;max-width:120px;aspect-ratio:1;margin:0 auto;
   border:2px solid var(--neon);border-radius:4px;background:#000;object-fit:cover;
-  box-shadow:0 0 10px var(--neon-soft);cursor:pointer;
+  box-shadow:0 0 10px var(--neon-soft);
 }
-.photo:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
-.photo-empty{display:grid;place-items:center;color:var(--dim);font:500 11px/1.3 var(--mono);cursor:default}
-.name{margin:10px 0 2px;font:800 17px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+.photo-empty{display:grid;place-items:center;color:var(--dim);font:500 11px/1.3 var(--mono)}
+.photo-q{
+  display:grid;place-items:center;
+  border:2px dashed var(--neon);border-radius:4px;background:rgba(255,106,43,.04);
+  color:var(--neon);font:900 64px/1 var(--display);text-shadow:0 0 12px var(--neon-soft);
+}
+.name{margin:10px 0 2px;font:800 17px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere;transition:font-weight .15s}
+.name.empty{color:var(--dim)}
 .sub{font:400 12px/1.4 var(--mono);color:var(--mute);overflow-wrap:anywhere;min-height:1.4em}
 .more{
   appearance:none;background:none;border:0;padding:6px 0 0;margin:0;cursor:pointer;
@@ -101,11 +111,26 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
 }
 .more:focus-visible{outline:2px solid var(--parch);outline-offset:3px;border-radius:2px}
 
+/* stylish action buttons that appear on the selected row */
+.act{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  margin-top:10px;padding:9px 14px;border-radius:3px;cursor:pointer;
+  font:800 13px/1 var(--display);text-transform:uppercase;letter-spacing:.14em;
+  background:transparent;transition:background .15s,color .15s,box-shadow .15s;
+}
+.act:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.act-add{border:1.5px solid var(--ok);color:var(--ok);box-shadow:0 0 12px rgba(63,214,122,.35)}
+.act-add:hover{background:var(--ok);color:#041208}
+.act-remove{border:1.5px solid var(--err);color:var(--err);box-shadow:0 0 12px rgba(255,138,102,.35)}
+.act-remove:hover,.act-remove.armed{background:var(--err);color:#1a0703}
+.act-remove.armed{box-shadow:0 0 18px rgba(255,138,102,.6)}
+
 .row{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .row-label{margin-bottom:8px;font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
 .status-yes{color:var(--ok);font:600 13px/1.3 var(--body)}
 .status-no{color:var(--err);font:600 13px/1.3 var(--body)}
 .time{font:400 12px/1.4 var(--mono);color:var(--parch);overflow-wrap:anywhere}
+.dash{color:var(--dim);font:500 14px/1 var(--mono)}
 
 .notice{text-align:center;color:var(--mute);font:500 13px/1.5 var(--mono);letter-spacing:.04em;margin:24px 0}
 .notice.err{color:var(--err)}
@@ -125,7 +150,7 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
 .btn:hover{background:var(--neon);color:#120602;text-shadow:none}
 .btn:focus-visible{outline:2px solid var(--parch);outline-offset:4px}
 
-/* individual details popup, in log format */
+/* popups */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:grid;place-items:center;padding:16px;z-index:50}
 .sheet{
   width:min(780px,100%);max-height:88dvh;overflow:auto;
@@ -139,6 +164,8 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
   padding:9px 14px;border-radius:2px;font:500 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
 }
 .close:hover{background:var(--neon);color:#120602}
+
+/* individual details, in plain labelled sections */
 .details{display:grid;gap:16px}
 .dsec{border:1px solid var(--line);border-radius:4px;padding:14px 16px;background:rgba(255,255,255,.015)}
 .dsec-title{margin:0 0 6px;font:800 15px/1.2 var(--display);text-transform:uppercase;letter-spacing:.08em;color:var(--neon)}
@@ -149,9 +176,47 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
 .dvalue.muted{color:var(--dim)}
 .dnote{grid-column:2;font:400 12px/1.4 var(--body);color:var(--mute);margin:0}
 .dsec > .dnote{grid-column:auto;padding:8px 0 0}
+
+/* + menu */
+.picker{width:min(640px,100%)}
+.picker-hint{margin:0 0 14px;font:400 12px/1.5 var(--body);color:var(--mute)}
+.search{
+  width:100%;margin:0 0 14px;padding:12px 14px;background:#050403;color:var(--parch);
+  border:1px solid var(--line);border-radius:3px;font:400 14px/1 var(--body);
+}
+.search:focus{outline:none;border-color:var(--neon);box-shadow:0 0 10px var(--neon-soft)}
+.group-label{margin:0 0 8px;font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{
+  appearance:none;padding:8px 12px;border:1px solid var(--line);border-radius:2px;cursor:pointer;
+  background:transparent;color:var(--mute);font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  transition:all .15s;
+}
+.chip:hover{border-color:var(--neon);color:var(--parch)}
+.chip[aria-pressed="true"],.chip[aria-checked="true"]{border-color:var(--neon);color:#120602;background:var(--neon);box-shadow:0 0 10px var(--neon-soft)}
+.chip:focus-visible{outline:2px solid var(--parch);outline-offset:2px}
+.plist{display:grid;gap:8px;max-height:52dvh;overflow:auto;padding-right:4px}
+.pitem{
+  appearance:none;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;
+  width:100%;padding:10px 12px;text-align:left;cursor:pointer;
+  border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.015);color:var(--parch);font:inherit;
+  transition:border-color .15s,background .15s;
+}
+.pitem:hover:not(:disabled){border-color:var(--ok);background:rgba(63,214,122,.06)}
+.pitem:disabled{opacity:.4;cursor:not-allowed}
+.pitem:focus-visible{outline:2px solid var(--parch);outline-offset:2px}
+.pthumb{width:48px;height:48px;border-radius:3px;border:1.5px solid var(--neon);background:#000;object-fit:cover;display:grid;place-items:center;color:var(--dim);font:800 20px/1 var(--display)}
+.pname{font:800 15px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+.psub{font:400 12px/1.4 var(--mono);color:var(--mute);overflow-wrap:anywhere}
+.ptag{font:500 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:6px 8px;border:1px solid var(--line);border-radius:2px;color:var(--mute);white-space:nowrap}
+.ptag.free{border-color:var(--ok);color:var(--ok)}
+
 @media (max-width:480px){
   .drow{grid-template-columns:minmax(0,1fr)}
   .dnote{grid-column:1}
+  .pitem{grid-template-columns:40px minmax(0,1fr)}
+  .pitem .ptag{grid-column:2;justify-self:start}
+  .pthumb{width:40px;height:40px}
 }
 </style>
 </head>
@@ -188,6 +253,7 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
   </nav>
 </main>
 
+<!-- individual details -->
 <div class="modal" id="modal" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="log-title">
     <div class="sheet-head">
@@ -198,9 +264,41 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
   </div>
 </div>
 
+<!-- + menu: choose a player for an empty slot -->
+<div class="modal" id="picker" hidden>
+  <div class="sheet picker" role="dialog" aria-modal="true" aria-labelledby="p-title">
+    <div class="sheet-head">
+      <div>
+        <h2 id="p-title"></h2>
+        <p class="who" id="p-sub"></p>
+      </div>
+      <button class="close" type="button" id="p-close">Close</button>
+    </div>
+    <input class="search" id="p-search" type="search" placeholder="Search by Roblox or Discord name" aria-label="Search players">
+    <p class="group-label">Show</p>
+    <div class="seg" role="radiogroup" aria-label="Base list">
+      <label class="chip" style="cursor:pointer"><input type="radio" name="base" value="all" style="position:absolute;opacity:0;pointer-events:none">All players</label>
+      <label class="chip" style="cursor:pointer" aria-checked="true"><input type="radio" name="base" value="noteam" checked style="position:absolute;opacity:0;pointer-events:none">No team</label>
+    </div>
+    <p class="group-label">Filters (combine with the list above)</p>
+    <div class="seg" id="p-filters">
+      <button class="chip" type="button" data-f="registered" aria-pressed="false">Registered only</button>
+      <button class="chip" type="button" data-f="Beginner" aria-pressed="false">Beginner</button>
+      <button class="chip" type="button" data-f="Intermediate" aria-pressed="false">Intermediate</button>
+      <button class="chip" type="button" data-f="Veteran" aria-pressed="false">Veteran</button>
+      <button class="chip" type="button" data-f="similar" aria-pressed="false">Similar experience</button>
+      <button class="chip" type="button" data-f="timezone" aria-pressed="false">Same timezone</button>
+      <button class="chip" type="button" data-f="country" aria-pressed="false">Same country</button>
+    </div>
+    <p class="picker-hint" id="p-hint">Ticked experience levels match any of the levels ticked. Every other filter must match too. &quot;All players&quot; and &quot;No team&quot; can&apos;t be used together. Players already in a team are greyed out.</p>
+    <div class="plist" id="p-list"></div>
+  </div>
+</div>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { page: 1, pages: 1, total: 0 };
+const state = { page: 1, pages: 1, total: 0, teams: [], selected: null, armed: false };
+const picker = { team: null, slotIndex: null, players: [], base: "noteam", search: "", exp: new Set(), flags: { registered: false, similar: false, timezone: false, country: false } };
 
 // Builds elements with textContent only, so names from Discord or Roblox are never run as HTML
 function h(tag, cls, text) {
@@ -237,26 +335,55 @@ function updatePagers() {
   });
 }
 
-function statusRow(label, members, render) {
+// POST helper for the admin actions. A 401 means the admin sign-in has expired.
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (res.status === 401) {
+    showGate(false);
+    throw new Error("Your admin sign-in has expired. Sign in again.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "That didn't work. Refresh and try again.");
+  return data;
+}
+
+// One row across all slots (null = empty slot, shown as a dash)
+function statusRow(label, slots, render) {
   const row = h("div", "row");
   row.append(h("div", "row-label", label));
   const cols = h("div", "cols");
-  cols.style.setProperty("--n", String(members.length));
-  members.forEach((m) => {
+  cols.style.setProperty("--n", String(slots.length));
+  slots.forEach((m) => {
     const cell = h("div", "cell");
-    cell.append(render(m));
+    cell.append(m ? render(m) : h("span", "dash", "—"));
     cols.append(cell);
   });
   row.append(cols);
   return row;
 }
 
-function memberCell(m) {
-  const cell = h("div", "cell");
-  const open = () => openDetail(m.robloxId, m.roblox);
+function toggleSelect(teamId, slotIndex, robloxId) {
+  const same = state.selected && state.selected.teamId === teamId && state.selected.slotIndex === slotIndex;
+  state.selected = same ? null : { teamId, slotIndex, robloxId };
+  state.armed = false;
+  renderGrid();
+}
+
+function slotCell(team, m, i) {
+  const selected = state.selected && state.selected.teamId === team.id && state.selected.slotIndex === i;
+  const cell = h("div", "cell slot" + (selected ? " is-selected" : ""));
+  cell.tabIndex = 0;
+  cell.setAttribute("aria-pressed", String(!!selected));
 
   let photo;
-  if (m.image) {
+  if (!m) {
+    photo = h("div", "photo-q", "?");
+  } else if (m.image) {
     photo = document.createElement("img");
     photo.className = "photo";
     photo.src = m.image;
@@ -266,20 +393,55 @@ function memberCell(m) {
   } else {
     photo = h("div", "photo photo-empty", "no picture");
   }
-  photo.tabIndex = 0;
-  photo.addEventListener("click", open);
-  photo.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-
-  const more = h("button", "more", "Click to see individual details");
-  more.type = "button";
-  more.addEventListener("click", open);
 
   cell.append(
     photo,
-    h("div", "name", m.roblox),
-    h("div", "sub", m.username ? `@${m.username}` : (m.registered ? "" : "not registered yet")),
-    more
+    h("div", m ? "name" : "name empty", m ? m.roblox : "Empty slot"),
+    h("div", "sub", m ? (m.username ? `@${m.username}` : (m.registered ? "" : "not registered yet")) : "Select, then press +")
   );
+
+  if (m) {
+    const more = h("button", "more", "Click to see individual details");
+    more.type = "button";
+    more.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openDetail(m.robloxId, m.roblox);
+    });
+    cell.append(more);
+  }
+
+  if (selected) {
+    if (m) {
+      const remove = h("button", state.armed ? "act act-remove armed" : "act act-remove", state.armed ? "Confirm remove?" : "− Remove");
+      remove.type = "button";
+      remove.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeSelected(remove);
+      });
+      cell.append(remove);
+    } else {
+      const add = h("button", "act act-add", "+ Add player");
+      add.type = "button";
+      add.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openPicker(team, i);
+      });
+      cell.append(add);
+    }
+  }
+
+  const choose = (e) => {
+    if (e.target.closest(".more, .act")) return;
+    toggleSelect(team.id, i, m ? m.robloxId : null);
+  };
+  cell.addEventListener("click", choose);
+  cell.addEventListener("keydown", (e) => {
+    if (e.target !== cell) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggleSelect(team.id, i, m ? m.robloxId : null);
+    }
+  });
   return cell;
 }
 
@@ -294,25 +456,38 @@ function renderTeam(team) {
   box.append(head);
 
   const cols = h("div", "cols");
-  cols.style.setProperty("--n", String(team.members.length));
-  team.members.forEach((m) => cols.append(memberCell(m)));
+  cols.style.setProperty("--n", String(team.slots.length));
+  team.slots.forEach((m, i) => cols.append(slotCell(team, m, i)));
   box.append(cols);
 
-  box.append(statusRow("Verification", team.members, (m) =>
+  box.append(statusRow("Verification", team.slots, (m) =>
     m.verified ? h("span", "status-yes", "Verified") : h("span", "status-no", "Not verified")));
-  box.append(statusRow("Team confirmation", team.members, (m) =>
+  box.append(statusRow("Team confirmation", team.slots, (m) =>
     m.confirmed ? h("span", "status-yes", "Team Confirmed") : h("span", "status-no", "Not confirmed")));
-  box.append(statusRow("Registration timestamp", team.members, (m) =>
+  box.append(statusRow("Registration timestamp", team.slots, (m) =>
     h("span", "time", m.submittedAt ? fmtTime(m.submittedAt) : "—")));
 
   return box;
 }
 
-async function go(page) {
+function renderGrid() {
   const grid = $("grid");
-  grid.hidden = false;
   grid.innerHTML = "";
-  grid.append(h("p", "notice", "Loading teams..."));
+  grid.hidden = false;
+  if (!state.teams.length) {
+    grid.append(h("p", "notice", "No teams yet. They appear here once someone registers."));
+  }
+  state.teams.forEach((t) => grid.append(renderTeam(t)));
+}
+
+async function go(page, { scroll = false } = {}) {
+  const grid = $("grid");
+  // When changing page, show a loading note. After an admin change, keep the boxes on screen until the reload lands.
+  if (scroll) {
+    grid.hidden = false;
+    grid.innerHTML = "";
+    grid.append(h("p", "notice", "Loading teams..."));
+  }
   try {
     const res = await fetch(`/api/admin/teams?page=${page}`, { cache: "no-store" });
     if (res.status === 401) return showGate(false);
@@ -322,20 +497,182 @@ async function go(page) {
     state.page = data.page;
     state.pages = data.pages;
     state.total = data.total;
-    grid.innerHTML = "";
-    if (!data.teams.length) {
-      grid.append(h("p", "notice", "No teams yet. They appear here once someone registers."));
-    }
-    data.teams.forEach((t) => grid.append(renderTeam(t)));
+    state.teams = data.teams;
+    renderGrid();
     updatePagers();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
     grid.innerHTML = "";
     grid.append(h("p", "notice err", err.message));
   }
 }
 
-// Builds the popup: plain labelled sections, no timestamps or log tags
+async function removeSelected(btn) {
+  if (!state.armed) {
+    state.armed = true;
+    btn.textContent = "Confirm remove?";
+    btn.classList.add("armed");
+    return;
+  }
+  const sel = state.selected;
+  if (!sel || !sel.robloxId) return;
+  btn.disabled = true;
+  try {
+    await post("/api/admin/team/remove", { teamId: sel.teamId, robloxId: sel.robloxId });
+    state.selected = null;
+    state.armed = false;
+    await go(state.page);
+  } catch (err) {
+    btn.disabled = false;
+    alert(err.message);
+  }
+}
+
+// ---------- + menu ----------
+
+// The team's own experience, timezone and country, used by the "similar" filters
+function teamContext(team) {
+  const regs = team.slots.filter((m) => m && m.registered);
+  return {
+    exp: new Set(regs.flatMap((m) => m.experience || [])),
+    tz: new Set(regs.map((m) => m.timezone).filter(Boolean)),
+    country: new Set(regs.map((m) => m.country).filter(Boolean)),
+  };
+}
+
+function pickerRow(p, ctx) {
+  const inTeam = !!p.teamId;
+  const row = h("button", "pitem");
+  row.type = "button";
+  row.disabled = inTeam;
+
+  let thumb;
+  if (p.image) {
+    thumb = document.createElement("img");
+    thumb.className = "pthumb";
+    thumb.src = p.image;
+    thumb.alt = "";
+    thumb.referrerPolicy = "no-referrer";
+  } else {
+    thumb = h("div", "pthumb", "?");
+  }
+
+  const text = h("div");
+  text.append(
+    h("div", "pname", p.roblox),
+    h("div", "psub", `${p.username ? "@" + p.username : (p.registered ? "Registered" : "Not registered")} · ${(p.experience || []).join(", ") || "no experience given"} · ${p.country || "no country"}`)
+  );
+
+  const tag = h("span", inTeam ? "ptag" : "ptag free", inTeam ? `Team ${p.teamSerial}` : "No team");
+
+  row.append(thumb, text, tag);
+  row.addEventListener("click", () => addPlayer(p));
+  return row;
+}
+
+function renderPicker() {
+  const list = $("p-list");
+  list.innerHTML = "";
+  const ctx = teamContext(picker.team);
+  const q = picker.search.trim().toLowerCase();
+  const f = picker.flags;
+  let shown = 0;
+
+  for (const p of picker.players) {
+    if (picker.base === "noteam" && p.teamId) continue;
+    if (f.registered && !p.registered) continue;
+    if (picker.exp.size && !(p.experience || []).some((e) => picker.exp.has(e))) continue;
+    if (f.similar && !(p.experience || []).some((e) => ctx.exp.has(e))) continue;
+    if (f.timezone && !ctx.tz.has(p.timezone)) continue;
+    if (f.country && !ctx.country.has(p.country)) continue;
+    if (q && !(p.roblox.toLowerCase().includes(q) || (p.username || "").toLowerCase().includes(q))) continue;
+    list.append(pickerRow(p, ctx));
+    shown++;
+  }
+  if (!shown) list.append(h("p", "notice", "No players match these filters."));
+}
+
+async function openPicker(team, slotIndex) {
+  picker.team = team;
+  picker.slotIndex = slotIndex;
+  $("p-title").textContent = `Add to Team ${team.serial}`;
+  $("p-sub").textContent = `Slot ${slotIndex + 1} · choose a player with no team`;
+  $("picker").hidden = false;
+  $("p-list").innerHTML = "";
+  $("p-list").append(h("p", "notice", "Loading players..."));
+  try {
+    const res = await fetch("/api/admin/players", { cache: "no-store" });
+    if (res.status === 401) {
+      closePicker();
+      return showGate(false);
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not load players.");
+    picker.players = data.players;
+    renderPicker();
+  } catch (err) {
+    $("p-list").innerHTML = "";
+    $("p-list").append(h("p", "notice err", err.message));
+  }
+}
+
+function closePicker() {
+  $("picker").hidden = true;
+}
+
+async function addPlayer(p) {
+  try {
+    await post("/api/admin/team/add", {
+      teamId: picker.team.id,
+      slotIndex: picker.slotIndex,
+      robloxId: p.robloxId,
+    });
+    closePicker();
+    state.selected = null;
+    await go(state.page);
+  } catch (err) {
+    $("p-hint").textContent = err.message;
+  }
+}
+
+// Filter chips: experience levels combine as "any of", other filters combine as "all of"
+document.querySelectorAll("#p-filters .chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.f;
+    let on;
+    if (["Beginner", "Intermediate", "Veteran"].includes(key)) {
+      if (picker.exp.has(key)) picker.exp.delete(key);
+      else picker.exp.add(key);
+      on = picker.exp.has(key);
+    } else {
+      const map = { registered: "registered", similar: "similar", timezone: "timezone", country: "country" };
+      picker.flags[map[key]] = !picker.flags[map[key]];
+      on = picker.flags[map[key]];
+    }
+    btn.setAttribute("aria-pressed", String(on));
+    renderPicker();
+  });
+});
+
+document.querySelectorAll('input[name="base"]').forEach((radio) => {
+  radio.addEventListener("change", () => {
+    picker.base = radio.value;
+    document.querySelectorAll('input[name="base"]').forEach((r) => {
+      r.parentElement.setAttribute("aria-checked", String(r.checked));
+    });
+    renderPicker();
+  });
+});
+
+$("p-search").addEventListener("input", (e) => {
+  picker.search = e.target.value;
+  renderPicker();
+});
+$("p-close").addEventListener("click", closePicker);
+$("picker").addEventListener("click", (e) => { if (e.target === $("picker")) closePicker(); });
+
+// ---------- details popup ----------
+
 function field(label, value) {
   const empty = value == null || value === "";
   const row = h("div", "drow");
@@ -426,13 +763,20 @@ async function openDetail(robloxId, name) {
 
 $("close").addEventListener("click", closeModal);
 $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeModal();
+    closePicker();
+  }
+});
 
 // Both pagers share one handler; back is hidden on page 1 and next on the last page
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-dir]");
   if (!btn || btn.hidden) return;
-  go(state.page + (btn.dataset.dir === "next" ? 1 : -1));
+  state.selected = null;
+  state.armed = false;
+  go(state.page + (btn.dataset.dir === "next" ? 1 : -1), { scroll: true });
 });
 
 (async () => {
@@ -444,7 +788,7 @@ document.addEventListener("click", (e) => {
     $("who").textContent = `Signed in as ${s.username}`;
     $("loading").hidden = true;
     $("gate").hidden = true;
-    await go(1);
+    await go(1, { scroll: true });
   } catch {
     showGate(false);
     $("gate-msg").textContent = "Could not reach the server. Refresh and try again.";
