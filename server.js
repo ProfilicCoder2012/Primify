@@ -9,7 +9,10 @@
 //   GUILD_ID                Optional. Your Discord server ID, for server-scoped Bloxlink lookups.
 //   SESSION_SECRET          Recommended. Signs the login session cookie. If unset, a random one is
 //                           generated on start, so everyone must verify again after a restart.
-//   DATA_DIR                Optional. Where recruits.json is saved (default ./data).
+//   SUPABASE_URL            Recommended on Render. Your Supabase project URL, e.g. https://xyz.supabase.co
+//   SUPABASE_SERVICE_KEY    Recommended on Render. Supabase service_role key. Server-only, never in public/.
+//                           If both Supabase settings are set, registrations are saved there instead of recruits.json.
+//   DATA_DIR                Optional. Where recruits.json is saved when Supabase is not set (default ./data).
 //   PORT                    Optional. Defaults to 3000.
 //   ADMIN_USERNAMES         Optional. Comma-separated Discord usernames allowed into /admin.
 //                           Defaults to the organizer list in this file.
@@ -32,6 +35,9 @@ const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
 const BLOXLINK_API_KEY = process.env.BLOXLINK_API_KEY;
 const GUILD_ID = process.env.GUILD_ID;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const USE_SUPABASE = !!(SUPABASE_URL && SUPABASE_KEY);
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_FILE = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "recruits.json");
@@ -261,7 +267,23 @@ async function lookupTimezones(query) {
 
 let storeQueue = Promise.resolve();
 
+// Supabase table "recruits" (see setup notes): id, roblox_id (unique), submitted_at, data (jsonb)
+// New secret keys (sb_secret_...) go in the apikey header only. Older JWT-style keys also go in Authorization.
+function supabaseHeaders(extra = {}) {
+  const headers = { apikey: SUPABASE_KEY, ...extra };
+  if (!SUPABASE_KEY.startsWith("sb_")) headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  return headers;
+}
+
 async function readRecruits() {
+  if (USE_SUPABASE) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/recruits?select=data&order=submitted_at.asc`, {
+      headers: supabaseHeaders(),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw new Error(`Supabase read failed: ${res.status} ${await res.text()}`);
+    return (await res.json()).map((row) => row.data);
+  }
   try {
     return JSON.parse(await fs.promises.readFile(DATA_FILE, "utf8"));
   } catch (err) {
@@ -270,7 +292,24 @@ async function readRecruits() {
   }
 }
 
-function addRecruit(entry) {
+async function addRecruit(entry) {
+  if (USE_SUPABASE) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/recruits`, {
+      method: "POST",
+      headers: supabaseHeaders({ "Content-Type": "application/json", Prefer: "return=minimal" }),
+      body: JSON.stringify({
+        id: entry.id,
+        roblox_id: entry.robloxId,
+        submitted_at: entry.submittedAt,
+        data: entry,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    // The unique roblox_id column rejects a second registration for the same account
+    if (res.status === 409) throw new PublicError("You're already registered for this event.", 409);
+    if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
+    return;
+  }
   const job = storeQueue.then(async () => {
     const list = await readRecruits();
     if (list.some((r) => r.robloxId === entry.robloxId)) {
