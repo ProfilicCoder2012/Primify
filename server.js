@@ -706,7 +706,8 @@ const server = http.createServer(async (req, res) => {
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
     if (req.method === "POST" && pathname === "/api/form/register") return await handleRegister(req, res);
-    if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+    // HEAD is allowed so uptime monitors (which send HEAD) get a normal answer
+    if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Method not allowed" });
 
     if (pathname === "/") return redirect(res, "/verification");
     if (pathname === "/healthz") {
