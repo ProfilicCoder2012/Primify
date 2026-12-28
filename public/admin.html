@@ -139,12 +139,20 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
   padding:9px 14px;border-radius:2px;font:500 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
 }
 .close:hover{background:var(--neon);color:#120602}
-.log{font:400 12.5px/1.65 var(--mono);color:var(--parch)}
-.log-line{white-space:pre-wrap;overflow-wrap:anywhere}
-.log .ts{color:var(--mute)}
-.log .lvl{color:var(--neon)}
-.log .key{color:var(--brass)}
-.log .err{color:var(--err)}
+.details{display:grid;gap:16px}
+.dsec{border:1px solid var(--line);border-radius:4px;padding:14px 16px;background:rgba(255,255,255,.015)}
+.dsec-title{margin:0 0 6px;font:800 15px/1.2 var(--display);text-transform:uppercase;letter-spacing:.08em;color:var(--neon)}
+.drow{display:grid;grid-template-columns:minmax(120px,170px) minmax(0,1fr);gap:2px 14px;padding:8px 0;border-top:1px dashed var(--line)}
+.drow:first-of-type{border-top:0}
+.dlabel{font:500 11px/1.6 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--brass)}
+.dvalue{font:400 14px/1.45 var(--body);color:var(--parch);overflow-wrap:anywhere}
+.dvalue.muted{color:var(--dim)}
+.dnote{grid-column:2;font:400 12px/1.4 var(--body);color:var(--mute);margin:0}
+.dsec > .dnote{grid-column:auto;padding:8px 0 0}
+@media (max-width:480px){
+  .drow{grid-template-columns:minmax(0,1fr)}
+  .dnote{grid-column:1}
+}
 </style>
 </head>
 <body>
@@ -186,7 +194,7 @@ h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transf
       <h2 id="log-title"></h2>
       <button class="close" type="button" id="close">Close</button>
     </div>
-    <div class="log" id="log"></div>
+    <div class="details" id="log"></div>
   </div>
 </div>
 
@@ -327,50 +335,69 @@ async function go(page) {
   }
 }
 
-// Turns one member's record into log lines
-function logLines(data) {
-  if (!data.registered) {
-    return [{
-      ts: "no record",
-      level: "WARN",
-      key: "recruit.missing",
-      value: `${data.roblox} (roblox ${data.robloxId}) has not completed the form`,
-    }];
-  }
-  const r = data.record;
-  const ts = r.submittedAt;
-  const team = r.team || [];
-  const rows = [
-    ["recruit.registered", "submitted"],
-    ["discord.username", r.username || "-"],
-    ["discord.display", r.discord || "-"],
-    ["discord.id", r.discordId || "-"],
-    ["roblox.username", r.roblox],
-    ["roblox.id", r.robloxId],
-    ["form.experience", (r.experience || []).join(", ") || "-"],
-    ["form.country", r.country || "-"],
-    ["form.timezone", r.timezone || "-"],
-  ];
-  const lines = rows.map(([key, value]) => ({ ts, level: "INFO", key, value: String(value) }));
-  if (!team.length) lines.push({ ts, level: "INFO", key: "form.team", value: "none listed" });
-  team.forEach((t, i) => lines.push({
-    ts,
-    level: "INFO",
-    key: `form.team[${i + 1}]`,
-    value: `${t.username} · roblox ${t.robloxId} · discord ${t.discordId || "not linked"}`,
-  }));
-  return lines;
+// Builds the popup: plain labelled sections, no timestamps or log tags
+function field(label, value) {
+  const empty = value == null || value === "";
+  const row = h("div", "drow");
+  row.append(
+    h("div", "dlabel", label),
+    h("div", empty ? "dvalue muted" : "dvalue", empty ? "Not provided" : String(value))
+  );
+  return row;
 }
 
-function logLine(line) {
-  const div = h("div", "log-line");
-  div.append(
-    h("span", "ts", `[${line.ts || "-"}]`), " ",
-    h("span", "lvl", line.level.padEnd(5)), " ",
-    h("span", "key", line.key.padEnd(18)), " ",
-    h("span", "val", line.value)
+function section(title, ...children) {
+  const s = h("section", "dsec");
+  s.append(h("h3", "dsec-title", title));
+  children.forEach((c) => s.append(c));
+  return s;
+}
+
+function renderDetails(container, data) {
+  if (!data.registered) {
+    container.append(section("Status", field("Form", "Not completed yet")));
+    return;
+  }
+
+  const r = data.record;
+  const team = r.team || [];
+
+  const teamSection = section("Preferred team");
+  if (!team.length) {
+    teamSection.append(h("p", "dnote", "No teammates were listed."));
+  }
+  team.forEach((t, i) => {
+    const row = h("div", "drow");
+    row.append(
+      h("div", "dlabel", `Teammate ${i + 1}`),
+      h("div", "dvalue", `${t.username} (Roblox ID ${t.robloxId})`),
+      h("p", "dnote", t.discordId ? "Linked to Discord" : "Not linked to Discord yet")
+    );
+    teamSection.append(row);
+  });
+
+  container.append(
+    section(
+      "Status",
+      field("Verification", "Verified"),
+      field("Registered", fmtTime(r.submittedAt))
+    ),
+    section(
+      "Accounts",
+      field("Roblox username", r.roblox),
+      field("Roblox ID", r.robloxId),
+      field("Discord username", r.username ? `@${r.username}` : null),
+      field("Discord display name", r.discord),
+      field("Discord ID", r.discordId)
+    ),
+    section(
+      "Form answers",
+      field("Experience", (r.experience || []).join(", ")),
+      field("Country", r.country),
+      field("Timezone", r.timezone)
+    ),
+    teamSection
   );
-  return div;
 }
 
 function closeModal() { $("modal").hidden = true; }
@@ -379,7 +406,7 @@ async function openDetail(robloxId, name) {
   $("log-title").textContent = `${name} · details`;
   const log = $("log");
   log.innerHTML = "";
-  log.append(h("div", "log-line", "Loading record..."));
+  log.append(h("p", "notice", "Loading details..."));
   $("modal").hidden = false;
   try {
     const res = await fetch(`/api/admin/recruit?roblox=${encodeURIComponent(robloxId)}`, { cache: "no-store" });
@@ -390,10 +417,10 @@ async function openDetail(robloxId, name) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Could not load this record.");
     log.innerHTML = "";
-    logLines(data).forEach((l) => log.append(logLine(l)));
+    renderDetails(log, data);
   } catch (err) {
     log.innerHTML = "";
-    log.append(h("div", "log-line err", err.message));
+    log.append(h("p", "notice err", err.message));
   }
 }
 
