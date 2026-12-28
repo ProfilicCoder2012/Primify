@@ -22,6 +22,7 @@
   --ok:#3FD67A;
   --ok-soft:rgba(63,214,122,.14);
   --err:#FF8A66;
+  --no:#FF4D4D;
   --display:"Big Shoulders Display","Arial Narrow",sans-serif;
   --body:"Inter",system-ui,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,monospace;
@@ -116,6 +117,7 @@ h1{
 }
 .link-btn:hover{text-decoration:underline;text-underline-offset:3px}
 .link-btn:focus-visible{outline:2px solid var(--parch);outline-offset:3px;border-radius:2px}
+.link-btn:disabled{opacity:.5;cursor:wait}
 
 /* multiple-choice chips */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -140,10 +142,79 @@ h1{
 .chip[aria-pressed="true"] .tick{opacity:1;transform:scale(1)}
 .chip[aria-pressed="true"] .tick path{animation:draw .5s .08s ease forwards}
 
-/* teammates */
+/* preferred team */
 .team{background:var(--panel);border:1px solid var(--line-2);border-radius:3px;padding:6px 16px}
 .team-slot{padding:12px 0}
 .split{border:0;border-top:1px dashed var(--line-2);margin:0}
+.slot-body{display:grid;gap:4px}
+
+/* avatar card (black, centred) */
+.pcard{
+  width:100%;max-width:320px;margin:6px auto 0;
+  background:#000;border:1px solid var(--line-2);border-radius:4px;
+  padding:22px 18px 18px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;
+}
+.av{
+  flex:none;width:120px;height:120px;border-radius:4px;overflow:hidden;
+  background:#141210;border:1px solid var(--line-2);
+  display:grid;place-items:center;color:var(--dim);font:800 26px/1 var(--display);
+}
+.av.sm{width:40px;height:40px;font-size:15px}
+.av img{display:block;width:100%;height:100%;object-fit:cover}
+.pname{margin:0;font:600 16px/1.3 var(--body);color:var(--parch);overflow-wrap:anywhere}
+.pq{margin:0;font:500 13px/1.4 var(--body);color:var(--mute)}
+.pwarn{margin:0;font:400 12.5px/1.5 var(--body);color:#F2C15C}
+.pbtns{display:flex;gap:14px;justify-content:center;margin-top:2px}
+.pbtn{
+  appearance:none;cursor:pointer;width:72px;height:46px;border-radius:3px;background:transparent;
+  border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;
+  transition:background .15s, box-shadow .15s;
+}
+.pbtn svg{width:22px;height:22px;display:block}
+.pbtn path{stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.pbtn.yes{color:var(--ok);box-shadow:0 0 12px rgba(63,214,122,.18)}
+.pbtn.yes:hover{background:var(--ok-soft)}
+.pbtn.no{color:var(--no);box-shadow:0 0 12px rgba(255,77,77,.18)}
+.pbtn.no:hover{background:rgba(255,77,77,.12)}
+.pbtn:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+
+/* chosen teammate */
+.psel{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;
+  background:var(--ok-soft);border:1px solid var(--ok);border-radius:3px;
+}
+.psel .pname{flex:1 1 auto;min-width:0;font-size:15px}
+.psel .tick{opacity:1;transform:none}
+.psel .tick path{animation:draw .5s .08s ease forwards}
+
+/* search menu */
+.psearch{background:#000;border:1px solid var(--line-2);border-radius:4px;padding:14px;display:grid;gap:12px}
+.psearch .row{align-items:stretch}
+.sres{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:280px;overflow-y:auto}
+.sres-btn{
+  appearance:none;cursor:pointer;width:100%;
+  display:flex;align-items:center;gap:12px;text-align:left;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:3px;padding:8px 10px;
+  color:var(--parch);font:600 14px/1.3 var(--body);
+}
+.sres-btn:hover{border-color:var(--neon)}
+.sres-btn:focus-visible{outline:2px solid var(--parch);outline-offset:2px}
+.sres-sub{display:block;color:var(--dim);font:400 12px/1.4 var(--body)}
+.snote{margin:0;font:500 12.5px/1.5 var(--body);color:var(--mute)}
+
+/* conflict popup */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:20px}
+.modal-box{
+  width:min(460px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;
+  background:#0B0907;border:1.5px solid var(--neon);border-radius:6px;padding:26px 24px;
+  box-shadow:0 0 18px 2px var(--neon-soft), 0 0 60px 6px rgba(255,106,43,.18);
+}
+.modal h2{margin:0 0 14px;font:900 30px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;color:var(--parch)}
+.modal p{margin:0 0 10px;color:var(--mute);font-size:14px;line-height:1.6}
+.modal p strong{color:var(--parch);font-weight:600}
+.modal-btns{display:grid;gap:12px;margin-top:18px}
+.modal-btns .btn{margin-top:0}
 
 /* declaration + register */
 .declare{
@@ -279,27 +350,16 @@ h1{
       <p class="err-msg" id="err-timezone"></p>
     </div>
 
-    <!-- Preferred team -->
+    <!-- Preferred team: each slot is built by script (see renderSlot) -->
     <div class="field">
       <span class="lbl">Preferred Team</span>
-      <div class="team">
-        <div class="team-slot">
-          <input class="input plain" id="tm0" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 1">
-          <p class="hint">Enter their Roblox username, not Discord.</p>
-          <p class="err-msg" id="err-team0"></p>
-        </div>
+      <p class="hint" style="margin:0 0 10px">Up to three teammates. Type their Roblox username, press Enter or Confirm, then check the avatar that appears.</p>
+      <div class="team" id="team">
+        <div class="team-slot" data-slot="0"><div class="slot-body"></div><p class="err-msg" id="err-team0"></p></div>
         <hr class="split">
-        <div class="team-slot">
-          <input class="input plain" id="tm1" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 2">
-          <p class="hint">Enter their Roblox username, not Discord.</p>
-          <p class="err-msg" id="err-team1"></p>
-        </div>
+        <div class="team-slot" data-slot="1"><div class="slot-body"></div><p class="err-msg" id="err-team1"></p></div>
         <hr class="split">
-        <div class="team-slot">
-          <input class="input plain" id="tm2" type="text" maxlength="20" autocomplete="off" placeholder="Teammate 3">
-          <p class="hint">Enter their Roblox username, not Discord.</p>
-          <p class="err-msg" id="err-team2"></p>
-        </div>
+        <div class="team-slot" data-slot="2"><div class="slot-body"></div><p class="err-msg" id="err-team2"></p></div>
       </div>
     </div>
 
@@ -326,20 +386,71 @@ h1{
   </section>
 </main>
 
+<!-- Conflict popup: shown when a teammate pick clashes with a team you are already in -->
+<div class="modal" id="clash" hidden role="dialog" aria-modal="true" aria-labelledby="clash-title">
+  <div class="modal-box">
+    <h2 id="clash-title">You're already in a team</h2>
+    <div id="clash-body"></div>
+    <div class="modal-btns">
+      <button class="btn" type="button" id="clash-existing"><span>Use Existing Team &amp; Proceed</span></button>
+      <button class="btn" type="button" id="clash-chosen"><span>Use my chosen Team</span></button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 const CHECK_SVG = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+const TICK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+const CROSS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const NAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 
 const state = {
   verified: false,
+  roblox: "",
   experience: new Set(),
   confirmed: false,
   country: null,
   timezone: null,
 };
 
+// Teammate slots. status: input | checking | preview | selected | search
+//   input:    typing box (text)
+//   preview:  avatar card with tick (yes) and cross (search)
+//   selected: confirmed teammate (card)
+//   search:   Roblox username search (query, results)
+const slots = [0, 1, 2].map(() => ({
+  status: "input", text: "", card: null, returnTo: null,
+  query: "", results: [], note: "", seq: 0, timer: null, listEl: null, noteEl: null,
+}));
+
 function setErr(id, msg) { const el = $(id); if (el) el.textContent = msg || ""; }
 function clearErrs() { document.querySelectorAll(".err-msg").forEach(el => (el.textContent = "")); }
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Round avatar. Shows a "?" when there is no picture.
+function avatar(url, alt, small) {
+  const box = el("div", "av" + (small ? " sm" : ""));
+  if (url) {
+    const img = el("img");
+    img.src = url;
+    img.alt = alt;
+    img.width = small ? 40 : 120;
+    img.height = small ? 40 : 120;
+    img.loading = "lazy";
+    box.append(img);
+  } else {
+    box.textContent = "?";
+    box.setAttribute("aria-label", alt);
+  }
+  return box;
+}
 
 function refresh() {
   const ready = state.verified && state.experience.size > 0 && state.confirmed && !!state.timezone && $("declare").checked;
@@ -354,6 +465,7 @@ function refresh() {
     const s = await res.json();
     $("roblox").value = s.roblox;
     $("discord").value = s.discord;
+    state.roblox = s.roblox || "";
     state.verified = true;
     $("form").hidden = false;
   } catch {
@@ -461,17 +573,300 @@ countryEl.addEventListener("input", () => {
   if (state.confirmed) resetCountry();
 });
 
+// ---- preferred team ----
+function renderSlot(i) {
+  const s = slots[i];
+  const box = document.querySelector(`.team-slot[data-slot="${i}"] .slot-body`);
+  box.textContent = "";
+  s.listEl = null;
+  s.noteEl = null;
+
+  if (s.status === "input" || s.status === "checking") {
+    const row = el("div", "row");
+    const wrap = el("div", "input-wrap");
+    const input = el("input", "input plain");
+    input.id = `tm${i}`;
+    input.type = "text";
+    input.maxLength = 20;
+    input.autocomplete = "off";
+    input.placeholder = `Teammate ${i + 1}`;
+    input.setAttribute("enterkeyhint", "done");
+    input.value = s.text;
+    input.disabled = s.status === "checking";
+    input.addEventListener("input", () => { s.text = input.value; });
+    input.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.keyCode !== 13) return;
+      e.preventDefault();
+      lookupTeammate(i, input.value);
+    });
+    wrap.append(input);
+    const btn = el("button", "link-btn", s.status === "checking" ? "Checking..." : "Confirm");
+    btn.type = "button";
+    btn.disabled = s.status === "checking";
+    btn.addEventListener("click", () => lookupTeammate(i, input.value));
+    row.append(wrap, btn);
+    box.append(row, el("p", "hint", "Enter their Roblox username, not Discord."));
+    return;
+  }
+
+  if (s.status === "preview") {
+    const card = el("div", "pcard");
+    card.append(avatar(s.card.headshot, s.card.username, false));
+    card.append(el("p", "pname", s.card.username));
+    card.append(el("p", "pq", "Is this the player you're referring to?"));
+    if (s.card.warning) card.append(el("p", "pwarn", s.card.warning));
+
+    const btns = el("div", "pbtns");
+    const yes = el("button", "pbtn yes");
+    yes.type = "button";
+    yes.setAttribute("aria-label", "Yes, this is the player");
+    yes.innerHTML = TICK_ICON;
+    yes.addEventListener("click", () => selectSlot(i));
+    const no = el("button", "pbtn no");
+    no.type = "button";
+    no.setAttribute("aria-label", "No, search for the player");
+    no.innerHTML = CROSS_ICON;
+    no.addEventListener("click", () => openSearch(i));
+    btns.append(yes, no);
+    card.append(btns);
+    box.append(card);
+    return;
+  }
+
+  if (s.status === "selected") {
+    const row = el("div", "psel");
+    row.append(avatar(s.card.headshot, s.card.username, true));
+    row.append(el("span", "pname", s.card.username));
+    const tick = document.createElement("span");
+    tick.innerHTML = CHECK_SVG;
+    tick.firstElementChild.classList.add("on");
+    row.append(tick.firstElementChild);
+    const change = el("button", "link-btn", "Change");
+    change.type = "button";
+    change.addEventListener("click", () => {
+      slots[i] = { ...slots[i], status: "input", text: s.card.username, card: null, returnTo: null };
+      renderSlot(i);
+    });
+    row.append(change);
+    box.append(row);
+    return;
+  }
+
+  if (s.status === "search") {
+    const panel = el("div", "psearch");
+    const row = el("div", "row");
+    const wrap = el("div", "input-wrap");
+    const input = el("input", "input plain");
+    input.type = "text";
+    input.maxLength = 20;
+    input.autocomplete = "off";
+    input.placeholder = "Search Roblox usernames";
+    input.setAttribute("aria-label", "Search Roblox usernames");
+    input.value = s.query;
+    input.addEventListener("input", () => {
+      s.query = input.value;
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => runSearch(i), 350);
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.keyCode !== 13) return;
+      e.preventDefault();
+      clearTimeout(s.timer);
+      runSearch(i);
+    });
+    wrap.append(input);
+    const back = el("button", "link-btn", "Back");
+    back.type = "button";
+    back.addEventListener("click", () => closeSearch(i));
+    row.append(wrap, back);
+
+    s.noteEl = el("p", "snote");
+    s.listEl = el("ul", "sres");
+    s.listEl.setAttribute("aria-live", "polite");
+    panel.append(row, s.noteEl, s.listEl);
+    box.append(panel);
+    drawResults(i);
+  }
+}
+
+// Typed name -> Roblox + Bloxlink check -> avatar card
+async function lookupTeammate(i, raw) {
+  const s = slots[i];
+  const name = String(raw || "").trim();
+  setErr(`err-team${i}`, "");
+  if (!name) return;
+  if (!NAME_RE.test(name)) {
+    setErr(`err-team${i}`, "Roblox usernames are 3 to 20 letters, numbers or underscores.");
+    return;
+  }
+  if (state.roblox && name.toLowerCase() === state.roblox.toLowerCase()) {
+    setErr(`err-team${i}`, "That's your own username. Enter a teammate.");
+    return;
+  }
+
+  s.text = name;
+  s.status = "checking";
+  renderSlot(i);
+  try {
+    const res = await fetch(`/api/form/teammate?name=${encodeURIComponent(name)}`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { location.href = "/verification"; return; }
+    if (!res.ok) throw new Error(data.error || "Could not check this username. Please try again.");
+    s.card = { username: data.username, robloxId: data.robloxId, headshot: data.headshot, warning: data.warning || null };
+    s.status = "preview";
+  } catch (err) {
+    s.status = "input";
+    setErr(`err-team${i}`, err.message);
+  }
+  renderSlot(i);
+}
+
+// Green tick: keep this player for the team
+function selectSlot(i) {
+  const s = slots[i];
+  const card = s.card;
+  const taken = slots.some((o, j) => j !== i && o.status === "selected" && o.card && o.card.robloxId === card.robloxId);
+  if (taken) {
+    setErr(`err-team${i}`, "You've already picked this player.");
+    return;
+  }
+  s.status = "selected";
+  s.returnTo = null;
+  setErr(`err-team${i}`, "");
+  renderSlot(i);
+}
+
+// Red cross: search Roblox usernames instead
+function openSearch(i) {
+  const s = slots[i];
+  s.returnTo = s.card;
+  s.status = "search";
+  s.query = "";
+  s.results = [];
+  s.note = "Type at least 3 letters.";
+  renderSlot(i);
+}
+
+function closeSearch(i) {
+  const s = slots[i];
+  clearTimeout(s.timer);
+  if (s.returnTo) {
+    s.status = "preview";
+    s.card = s.returnTo;
+    s.returnTo = null;
+  } else {
+    s.status = "input";
+    s.text = "";
+  }
+  renderSlot(i);
+}
+
+async function runSearch(i) {
+  const s = slots[i];
+  const q = s.query.trim();
+  const seq = ++s.seq;
+  if (q.length < 3 || !/^[A-Za-z0-9_]+$/.test(q)) {
+    s.results = [];
+    s.note = "Type at least 3 letters or numbers.";
+    drawResults(i);
+    return;
+  }
+  s.note = "Searching...";
+  drawResults(i);
+  try {
+    const res = await fetch(`/api/form/search?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (seq !== s.seq) return;
+    if (!res.ok) throw new Error(data.error || "Search failed. Try again.");
+    s.results = data.results || [];
+    s.note = s.results.length ? "Tap the player you mean. You'll check their avatar next." : "No players found with that name.";
+  } catch (err) {
+    if (seq !== s.seq) return;
+    s.results = [];
+    s.note = err.message;
+  }
+  drawResults(i);
+}
+
+function drawResults(i) {
+  const s = slots[i];
+  if (!s.noteEl || !s.listEl) return;
+  s.noteEl.textContent = s.note;
+  s.listEl.textContent = "";
+  s.results.forEach(r => {
+    const li = el("li");
+    const btn = el("button", "sres-btn");
+    btn.type = "button";
+    btn.append(avatar(r.headshot, r.username, true));
+    const text = el("span");
+    text.append(document.createTextNode(r.username));
+    if (r.displayName && r.displayName !== r.username) text.append(el("span", "sres-sub", r.displayName));
+    btn.append(text);
+    // Check the picked player the same way as a typed name, so their avatar card and Discord link are shown
+    btn.addEventListener("click", () => lookupTeammate(i, r.username));
+    li.append(btn);
+    s.listEl.append(li);
+  });
+}
+
+slots.forEach((_, i) => renderSlot(i));
+
+// Turns the three slots into the names to send. Returns null if a slot isn't confirmed yet.
+function collectTeam() {
+  let ok = true;
+  const names = slots.map((s, i) => {
+    if (s.status === "selected") return s.card.username;
+    if (s.status === "input" && !s.text.trim()) return "";
+    setErr(`err-team${i}`, "Press Enter or Confirm, then tick the player shown, or clear this box.");
+    ok = false;
+    return "";
+  });
+  return ok ? names : null;
+}
+
 // ---- declaration ----
 $("declare").addEventListener("change", () => {
   setErr("err-general", "");
   refresh();
 });
 
+// ---- conflict popup ----
+function showClash(conflict, choose) {
+  const body = $("clash-body");
+  body.textContent = "";
+  const members = conflict.members.length ? conflict.members.join(", ") : "nobody else yet";
+  const p1 = el("p");
+  p1.append(document.createTextNode("You're already listed in "));
+  p1.append(el("strong", null, `Team #${conflict.teamSerial}`));
+  p1.append(document.createTextNode(`, with ${members}.`));
+  body.append(p1);
+  body.append(el("p", null, `Your picks: ${conflict.picks.join(", ")}.`));
+
+  if (conflict.entire) {
+    body.append(el("p", null, "None of your picks are in that team."));
+    body.append(el("p", null, "Use my chosen Team takes you out of that team and starts a new one from your picks. Use Existing Team & Proceed keeps you where you are."));
+  } else if (conflict.pending) {
+    body.append(el("p", null, "Two or three people differ. Your registration will be Pending until an organizer sorts out the team."));
+  } else {
+    body.append(el("p", null, `${conflict.removed} will be removed from Team #${conflict.teamSerial} if you use my chosen Team.`));
+    body.append(el("p", null, "Use Existing Team & Proceed keeps everyone where they are."));
+  }
+
+  $("clash-existing").onclick = () => { hideClash(); choose("existing"); };
+  $("clash-chosen").onclick = () => { hideClash(); choose("chosen"); };
+  $("clash").hidden = false;
+  $("clash-existing").focus();
+}
+
+function hideClash() { $("clash").hidden = true; }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("clash").hidden) hideClash(); });
+
 // ---- submit ----
-$("form").addEventListener("submit", async e => {
-  e.preventDefault();
-  if ($("register").disabled) return;
+async function register(resolve) {
   clearErrs();
+  const team = collectTeam();
+  if (!team) { refresh(); return; }
+
   $("register").disabled = true;
   $("register-label").textContent = "Submitting...";
 
@@ -479,9 +874,10 @@ $("form").addEventListener("submit", async e => {
     experience: [...state.experience],
     country: state.country,
     timezone: state.timezone,
-    team: [$("tm0").value, $("tm1").value, $("tm2").value],
+    team,
     confirmed: $("declare").checked,
   };
+  if (resolve) payload.resolve = resolve;
 
   try {
     const res = await fetch("/api/form/register", {
@@ -492,7 +888,7 @@ $("form").addEventListener("submit", async e => {
     const data = await res.json().catch(() => ({}));
 
     if (res.ok && data.ok) {
-      // Teammates not linked on Bloxlink: registration still went through, so list the notes
+      // Notes: teammates not linked on Bloxlink, a Pending registration, or a removed teammate
       const notes = data.warnings || [];
       const list = $("done-warnings");
       list.innerHTML = "";
@@ -511,6 +907,10 @@ $("form").addEventListener("submit", async e => {
       $("gate").hidden = false;
       return;
     }
+    if (res.status === 409 && data.conflict) {
+      showClash(data.conflict, register);
+      return;
+    }
     if (data.errors) {
       for (const [key, msg] of Object.entries(data.errors)) setErr("err-" + key, msg);
     }
@@ -521,6 +921,12 @@ $("form").addEventListener("submit", async e => {
     $("register-label").textContent = "Register";
     refresh();
   }
+}
+
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("register").disabled) return;
+  register(null);
 });
 </script>
 </body>
