@@ -1026,7 +1026,8 @@ const server = http.createServer(async (req, res) => {
     // HEAD is allowed so uptime monitors (which send HEAD) get a normal answer
     if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Method not allowed" });
 
-    if (pathname === "/") return redirect(res, "/verification");
+    if (pathname === "/") return redirect(res, "/instructions");
+    if (pathname === "/instructions") return sendFile(res, path.join(PUBLIC_DIR, "instructions.html"));
     if (pathname === "/healthz") {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
       return res.end("ok");
