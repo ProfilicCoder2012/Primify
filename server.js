@@ -373,9 +373,19 @@ function ensurePlayer(state, robloxId, name, discordId) {
   return state.players[id];
 }
 
+const TEAM_SIZE = 4;
+
+// Every team always has TEAM_SIZE slots. Unfilled ones are null (shown as "?").
+function padSlots(team) {
+  const slots = [...team.slots];
+  while (slots.length < TEAM_SIZE) slots.push(null);
+  team.slots = slots;
+}
+
 function createTeam(state, ids) {
   const serial = state.teams.reduce((max, t) => Math.max(max, t.serial), 0) + 1;
   const team = { id: crypto.randomUUID(), serial, slots: [...ids], createdAt: new Date().toISOString() };
+  padSlots(team);
   state.teams.push(team);
   for (const id of ids) state.players[id].teamId = team.id;
   return team;
@@ -463,7 +473,7 @@ function teamStatus(state, team) {
     p,
     confirmed: p.registered && filled.every((o) => o === p || p.picks.includes(o.robloxId)),
   }));
-  const full = team.slots.every(Boolean) && filled.length === team.slots.length;
+  const full = team.slots.every(Boolean) && filled.length === TEAM_SIZE;
   return { members, confirmed: full && members.every((m) => m.confirmed) };
 }
 
@@ -476,6 +486,7 @@ function teamStatus(state, team) {
 function dedupeState(state) {
   for (const team of state.teams) {
     team.slots = team.slots.map((id) => (id && state.players[id] ? id : null));
+    padSlots(team);
   }
 
   const seen = new Set();
@@ -899,7 +910,7 @@ async function handleAdminTeams(req, res, url) {
           return memberView(p, confirmedById.get(id) || false, await memberImage(p));
         })
       );
-      return { id: team.id, serial: team.serial, confirmed: status.confirmed, slots };
+      return { id: team.id, serial: team.serial, confirmed: status.confirmed, slots: slots.slice(0, TEAM_SIZE) };
     })
   );
   return sendJson(res, 200, { page, pages, total: teams.length, teams: out });
