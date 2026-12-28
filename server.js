@@ -10,9 +10,9 @@
 //   SESSION_SECRET          Recommended. Signs the login session cookie. If unset, a random one is
 //                           generated on start, so everyone must verify again after a restart.
 //   SUPABASE_URL            Recommended on Render. Your Supabase project URL, e.g. https://xyz.supabase.co
-//   SUPABASE_SERVICE_KEY    Recommended on Render. Supabase service_role key. Server-only, never in public/.
-//                           If both Supabase settings are set, registrations are saved there instead of recruits.json.
-//   DATA_DIR                Optional. Where recruits.json is saved when Supabase is not set (default ./data).
+//   SUPABASE_SERVICE_KEY    Recommended on Render. Supabase secret key (sb_secret_...). Server-only, never in public/.
+//                           If both Supabase settings are set, team data is saved there instead of local files.
+//   DATA_DIR                Optional. Local folder for state.json when Supabase is not set (default ./data).
 //   PORT                    Optional. Defaults to 3000.
 //   ADMIN_USERNAMES         Optional. Comma-separated Discord usernames allowed into /admin.
 //                           Defaults to the organizer list in this file.
@@ -40,7 +40,9 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const USE_SUPABASE = !!(SUPABASE_URL && SUPABASE_KEY);
 
 const PUBLIC_DIR = path.join(__dirname, "public");
-const DATA_FILE = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "recruits.json");
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const STATE_FILE = path.join(DATA_DIR, "state.json");
+const LEGACY_FILE = path.join(DATA_DIR, "recruits.json"); // old format, read once for migration
 const EXPERIENCE_LEVELS = ["Beginner", "Intermediate", "Veteran"];
 const SESSION_SECONDS = 30 * 60;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -263,11 +265,21 @@ async function lookupTimezones(query) {
   return { country: country.name, timezones: country.zones };
 }
 
-// ---------- recruit storage (saved to recruits.json) ----------
+// ---------- team state (players + teams) ----------
+//
+// One document holds everything:
+//   players: { [robloxId]: { robloxId, roblox, registered, discordId, discord, username, avatar,
+//                            experience, country, timezone, submittedAt, picks: [robloxId], teamId } }
+//   teams:   [ { id, serial, slots: [robloxId | null, ...], createdAt } ]
+//
+// A player listed as a teammate but not yet registered is a placeholder (registered: false).
+// When they register, their placeholder is filled in place. No second log is created.
+// Storage: Supabase table "app_state" (key text primary key, value jsonb), or state.json locally.
+// The old "recruits" table/file is read once, the first time the new state is created.
 
-let storeQueue = Promise.resolve();
+const STATE_KEY = "main";
+let stateQueue = Promise.resolve();
 
-// Supabase table "recruits" (see setup notes): id, roblox_id (unique), submitted_at, data (jsonb)
 // New secret keys (sb_secret_...) go in the apikey header only. Older JWT-style keys also go in Authorization.
 function supabaseHeaders(extra = {}) {
   const headers = { apikey: SUPABASE_KEY, ...extra };
@@ -275,54 +287,283 @@ function supabaseHeaders(extra = {}) {
   return headers;
 }
 
-async function readRecruits() {
+async function loadStateRaw() {
+  if (USE_SUPABASE) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state?select=value&key=eq.${STATE_KEY}`, {
+      headers: supabaseHeaders(),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw new Error(`Supabase state read failed: ${res.status} ${await res.text()}`);
+    const rows = await res.json();
+    return rows[0]?.value || null;
+  }
+  try {
+    return JSON.parse(await fs.promises.readFile(STATE_FILE, "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+async function saveState(state) {
+  if (USE_SUPABASE) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state?on_conflict=key`, {
+      method: "POST",
+      headers: supabaseHeaders({ "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify({ key: STATE_KEY, value: state }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw new Error(`Supabase state write failed: ${res.status} ${await res.text()}`);
+    return;
+  }
+  await fs.promises.mkdir(DATA_DIR, { recursive: true });
+  const tmp = `${STATE_FILE}.tmp`;
+  await fs.promises.writeFile(tmp, JSON.stringify(state, null, 2));
+  await fs.promises.rename(tmp, STATE_FILE);
+}
+
+// Old registrations, read only for the one-time migration
+async function loadLegacyRecords() {
   if (USE_SUPABASE) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/recruits?select=data&order=submitted_at.asc`, {
       headers: supabaseHeaders(),
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) throw new Error(`Supabase read failed: ${res.status} ${await res.text()}`);
+    if (res.status === 404) return [];
+    if (!res.ok) throw new Error(`Supabase legacy read failed: ${res.status} ${await res.text()}`);
     return (await res.json()).map((row) => row.data);
   }
   try {
-    return JSON.parse(await fs.promises.readFile(DATA_FILE, "utf8"));
+    return JSON.parse(await fs.promises.readFile(LEGACY_FILE, "utf8"));
   } catch (err) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
 }
 
-async function addRecruit(entry) {
-  if (USE_SUPABASE) {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/recruits`, {
-      method: "POST",
-      headers: supabaseHeaders({ "Content-Type": "application/json", Prefer: "return=minimal" }),
-      body: JSON.stringify({
-        id: entry.id,
-        roblox_id: entry.robloxId,
-        submitted_at: entry.submittedAt,
-        data: entry,
-      }),
-      signal: AbortSignal.timeout(10000),
-    });
-    // The unique roblox_id column rejects a second registration for the same account
-    if (res.status === 409) throw new PublicError("You're already registered for this event.", 409);
-    if (!res.ok) throw new Error(`Supabase write failed: ${res.status} ${await res.text()}`);
-    return;
+function emptyState() {
+  return { players: {}, teams: [] };
+}
+
+function findTeam(state, teamId) {
+  return state.teams.find((t) => t.id === teamId) || null;
+}
+
+function ensurePlayer(state, robloxId, name, discordId) {
+  const id = String(robloxId);
+  if (!state.players[id]) {
+    state.players[id] = {
+      robloxId: id,
+      roblox: name || id,
+      registered: false,
+      discordId: discordId || null,
+      discord: null,
+      username: null,
+      avatar: null,
+      experience: [],
+      country: null,
+      timezone: null,
+      submittedAt: null,
+      picks: [],
+      teamId: null,
+    };
+  } else if (!state.players[id].discordId && discordId) {
+    state.players[id].discordId = discordId;
   }
-  const job = storeQueue.then(async () => {
-    const list = await readRecruits();
-    if (list.some((r) => r.robloxId === entry.robloxId)) {
-      throw new PublicError("You're already registered for this event.", 409);
+  return state.players[id];
+}
+
+function createTeam(state, ids) {
+  const serial = state.teams.reduce((max, t) => Math.max(max, t.serial), 0) + 1;
+  const team = { id: crypto.randomUUID(), serial, slots: [...ids], createdAt: new Date().toISOString() };
+  state.teams.push(team);
+  for (const id of ids) state.players[id].teamId = team.id;
+  return team;
+}
+
+// Puts a registrant into a team, following the rules:
+// - Already in a team (as a placeholder)? Stay there and fill in listed teammates who have no team.
+// - Listed teammates all in one team with a free slot? Join that team.
+// - Otherwise start a new team with the registrant and any listed teammates who have no team.
+// Teammates already in another team are never moved; the registrant gets a warning instead.
+function placeRegistrant(state, player, listedIds, warnings) {
+  const listed = listedIds.filter((id) => state.players[id]);
+  let team = player.teamId ? findTeam(state, player.teamId) : null;
+
+  if (!team) {
+    const owners = [...new Set(listed.map((id) => state.players[id].teamId).filter(Boolean))]
+      .map((tid) => findTeam(state, tid))
+      .filter(Boolean);
+
+    if (owners.length === 1 && owners[0].slots.includes(null)) {
+      team = owners[0];
+      team.slots[team.slots.indexOf(null)] = player.robloxId;
+      player.teamId = team.id;
+    } else {
+      const fresh = listed.filter((id) => !state.players[id].teamId).slice(0, 3);
+      team = createTeam(state, [player.robloxId, ...fresh]);
+      for (const id of listed) {
+        const p = state.players[id];
+        if (p.teamId && p.teamId !== team.id) warnings.push(`${p.roblox} is already in another team, so they were not moved.`);
+      }
+      return;
     }
-    list.push(entry);
-    await fs.promises.mkdir(path.dirname(DATA_FILE), { recursive: true });
-    const tmp = `${DATA_FILE}.tmp`;
-    await fs.promises.writeFile(tmp, JSON.stringify(list, null, 2));
-    await fs.promises.rename(tmp, DATA_FILE);
+  }
+
+  for (const id of listed) {
+    const p = state.players[id];
+    if (p.teamId === team.id) continue;
+    if (p.teamId) {
+      warnings.push(`${p.roblox} is already in another team, so they were not moved.`);
+      continue;
+    }
+    const free = team.slots.indexOf(null);
+    if (free !== -1) {
+      team.slots[free] = id;
+      p.teamId = team.id;
+    } else {
+      createTeam(state, [id]); // the team is full, so this teammate starts their own team
+    }
+  }
+}
+
+// Applies one registration to the state. Used for new sign-ups and for the one-time migration.
+function applyRegistration(state, reg, warnings) {
+  const id = String(reg.robloxId);
+  const player = ensurePlayer(state, id, reg.roblox, reg.discordId);
+  Object.assign(player, {
+    roblox: reg.roblox,
+    registered: true,
+    discordId: reg.discordId || null,
+    discord: reg.discord || null,
+    username: reg.username || null,
+    avatar: reg.avatar || null,
+    experience: reg.experience || [],
+    country: reg.country || null,
+    timezone: reg.timezone || null,
+    submittedAt: reg.submittedAt,
+    picks: (reg.team || []).map((t) => String(t.robloxId)),
   });
-  storeQueue = job.catch(() => {});
+
+  const listedIds = [];
+  for (const t of reg.team || []) {
+    const tid = String(t.robloxId);
+    ensurePlayer(state, tid, t.username, t.discordId);
+    listedIds.push(tid);
+  }
+  placeRegistrant(state, player, listedIds, warnings);
+}
+
+// A team member is confirmed when they registered and listed every other filled member.
+// A team is confirmed when every slot is filled and every member is confirmed.
+// (An empty slot after a removal means the team is not complete, so it is not confirmed.)
+function teamStatus(state, team) {
+  const filled = team.slots.filter(Boolean).map((id) => state.players[id]).filter(Boolean);
+  const members = filled.map((p) => ({
+    p,
+    confirmed: p.registered && filled.every((o) => o === p || p.picks.includes(o.robloxId)),
+  }));
+  const full = team.slots.every(Boolean) && filled.length === team.slots.length;
+  return { members, confirmed: full && members.every((m) => m.confirmed) };
+}
+
+// Duplicate and consistency check. Runs on start-up, every hour, and after admin changes.
+// - A player may sit in one slot only (the earliest team keeps them).
+// - Slots must point at existing players; empty teams are removed.
+// - Team links are rebuilt from the slots, so they always agree.
+// - Unregistered placeholders with no team are removed.
+// - Registered accounts sharing a Discord ID are reported (not deleted, since that is a registration).
+function dedupeState(state) {
+  for (const team of state.teams) {
+    team.slots = team.slots.map((id) => (id && state.players[id] ? id : null));
+  }
+
+  const seen = new Set();
+  for (const team of [...state.teams].sort((a, b) => a.serial - b.serial)) {
+    team.slots = team.slots.map((id) => {
+      if (!id || seen.has(id)) return null;
+      seen.add(id);
+      return id;
+    });
+  }
+
+  state.teams = state.teams.filter((t) => t.slots.some(Boolean));
+
+  const linked = new Map();
+  for (const team of state.teams) for (const id of team.slots) if (id) linked.set(id, team.id);
+  for (const p of Object.values(state.players)) p.teamId = linked.get(p.robloxId) || null;
+
+  for (const [id, p] of Object.entries(state.players)) {
+    if (!p.registered && !p.teamId) delete state.players[id];
+  }
+
+  const perDiscord = new Map();
+  for (const p of Object.values(state.players)) {
+    if (p.registered && p.discordId) perDiscord.set(p.discordId, (perDiscord.get(p.discordId) || 0) + 1);
+  }
+  for (const [discordId, n] of perDiscord) {
+    if (n > 1) console.warn(`Duplicate check: Discord ${discordId} has ${n} registrations.`);
+  }
+}
+
+// Loads the state, creating it from the old registrations on first run
+async function loadState() {
+  const existing = await loadStateRaw();
+  if (existing) return existing;
+
+  const state = emptyState();
+  const legacy = (await loadLegacyRecords()).sort((a, b) =>
+    String(a.submittedAt).localeCompare(String(b.submittedAt))
+  );
+  for (const rec of legacy) {
+    applyRegistration(
+      state,
+      {
+        robloxId: rec.robloxId,
+        roblox: rec.roblox,
+        discordId: rec.discordId,
+        discord: rec.discord,
+        username: rec.username,
+        avatar: rec.avatar,
+        experience: rec.experience,
+        country: rec.country,
+        timezone: rec.timezone,
+        submittedAt: rec.submittedAt,
+        team: rec.team || [],
+      },
+      []
+    );
+  }
+  dedupeState(state);
+  await saveState(state);
+  if (legacy.length) console.log(`Migrated ${legacy.length} registrations into the team state.`);
+  return state;
+}
+
+// Runs fn on the state one job at a time. The state is saved only if fn changed it.
+function withState(fn) {
+  const job = stateQueue.then(async () => {
+    const state = await loadState();
+    const before = JSON.stringify(state);
+    const result = await fn(state);
+    if (JSON.stringify(state) !== before) await saveState(state);
+    return result;
+  });
+  stateQueue = job.catch(() => {});
   return job;
+}
+
+// Hourly duplicate check (also runs shortly after start-up)
+async function runDedupe() {
+  try {
+    await withState((state) => {
+      const before = JSON.stringify(state);
+      dedupeState(state);
+      if (JSON.stringify(state) !== before) console.log("Duplicate check: fixed duplicates in the team state.");
+    });
+  } catch (err) {
+    console.error("Duplicate check failed:", err);
+  }
 }
 
 // ---------- route handlers ----------
@@ -418,9 +659,14 @@ async function handleRegister(req, res) {
   const session = readSession(req);
   if (!session) return sendJson(res, 401, { ok: false, error: "Verify your accounts first." });
 
+  const robloxId = String(session.robloxId);
   const body = await readBody(req);
   const errors = {};
   const warnings = {};
+
+  // Fast check: already registered? (Re-checked inside the locked write below.)
+  const early = await withState((state) => state.players[robloxId]?.registered === true);
+  if (early) return sendJson(res, 409, { ok: false, error: "You're already registered for this event." });
 
   // Experience: at least one known level
   const experience = Array.isArray(body.experience)
@@ -469,6 +715,10 @@ async function handleRegister(req, res) {
     seen.add(name.toLowerCase());
     try {
       const member = await checkTeamMember(name);
+      if (String(member.robloxId) === robloxId) {
+        errors[`team${i}`] = "That's a duplicate, or it's your own username.";
+        continue;
+      }
       team.push({ username: member.username, robloxId: member.robloxId, discordId: member.discordId });
       if (member.warning) warnings[`team${i}`] = member.warning;
     } catch (err) {
@@ -478,21 +728,37 @@ async function handleRegister(req, res) {
 
   if (Object.keys(errors).length) return sendJson(res, 422, { ok: false, errors });
 
-  await addRecruit({
-    id: crypto.randomUUID(),
-    submittedAt: new Date().toISOString(),
-    discord: session.discord,
-    discordId: session.discordId,
-    roblox: session.roblox,
-    robloxId: session.robloxId,
-    username: session.username || null,
-    avatar: session.avatar || null,
-    experience,
-    country: country.country,
-    timezone,
-    team,
+  const placementWarnings = [];
+  await withState((state) => {
+    if (state.players[robloxId]?.registered) {
+      throw new PublicError("You're already registered for this event.", 409);
+    }
+    if (Object.values(state.players).some((p) => p.registered && p.discordId === session.discordId)) {
+      throw new PublicError("This Discord account is already registered for this event.", 409);
+    }
+    applyRegistration(
+      state,
+      {
+        robloxId,
+        roblox: session.roblox,
+        discordId: session.discordId,
+        discord: session.discord,
+        username: session.username || null,
+        avatar: session.avatar || null,
+        experience,
+        country: country.country,
+        timezone,
+        submittedAt: new Date().toISOString(),
+        team,
+      },
+      placementWarnings
+    );
   });
-  return sendJson(res, 200, { ok: true, warnings: Object.values(warnings) });
+
+  return sendJson(res, 200, {
+    ok: true,
+    warnings: [...Object.values(warnings), ...placementWarnings],
+  });
 }
 
 // ---------- admin team log ----------
@@ -570,7 +836,7 @@ function discordImage(discordId, avatar) {
   return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
 
-// Roblox headshot, used for teammates who have not registered (no Discord avatar available).
+// Roblox headshot, used for players who have not registered (no Discord avatar available).
 const headshotCache = new Map();
 const HEADSHOT_TTL_MS = 60 * 60 * 1000;
 
@@ -592,80 +858,73 @@ async function robloxHeadshot(robloxId) {
   }
 }
 
-// Groups registrations into teams. A team is the set of Roblox IDs a registrant listed
-// (themselves plus teammates). Serial numbers follow each team's first registration.
-// A member is confirmed when their own list matches the team; a team is confirmed when all its members are.
-function buildTeamIndex(recruits) {
-  const sorted = [...recruits].sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)));
-  const byId = new Map();
-  const nameById = new Map();
-  for (const r of sorted) {
-    byId.set(String(r.robloxId), r);
-    nameById.set(String(r.robloxId), r.roblox);
-  }
-  for (const r of sorted) {
-    for (const t of r.team || []) {
-      if (!nameById.has(String(t.robloxId))) nameById.set(String(t.robloxId), t.username);
-    }
-  }
+async function memberImage(p) {
+  return p.registered ? discordImage(p.discordId, p.avatar) : await robloxHeadshot(p.robloxId);
+}
 
-  const keyOf = (r) =>
-    [...new Set([String(r.robloxId), ...(r.team || []).map((t) => String(t.robloxId))])].sort().join(",");
-
-  const teams = new Map();
-  for (const r of sorted) {
-    const key = keyOf(r);
-    if (!teams.has(key)) teams.set(key, { key, ids: key.split(",") });
-  }
-
-  return [...teams.values()].map((t, i) => {
-    const members = t.ids.map((id) => {
-      const rec = byId.get(id);
-      return {
-        robloxId: id,
-        roblox: rec ? rec.roblox : nameById.get(id) || id,
-        username: rec ? rec.username || null : null,
-        discordId: rec ? rec.discordId : null,
-        avatar: rec ? rec.avatar || null : null,
-        discord: rec ? rec.discord : null,
-        registered: !!rec,
-        confirmed: !!rec && keyOf(rec) === t.key,
-        verified: !!rec,
-        submittedAt: rec ? rec.submittedAt : null,
-      };
-    });
-    return { serial: i + 1, confirmed: members.every((m) => m.confirmed), members };
-  });
+function memberView(p, confirmed, image) {
+  return {
+    robloxId: p.robloxId,
+    roblox: p.roblox,
+    username: p.username,
+    discord: p.discord,
+    registered: p.registered,
+    verified: p.registered,
+    confirmed,
+    submittedAt: p.submittedAt,
+    experience: p.experience,
+    country: p.country,
+    timezone: p.timezone,
+    image,
+  };
 }
 
 async function handleAdminTeams(req, res, url) {
   if (!requireAdmin(req, res)) return;
-  const cards = buildTeamIndex(await readRecruits());
-  const pages = Math.max(1, Math.ceil(cards.length / TEAM_PAGE_SIZE));
+  const state = await withState((s) => s);
+  const teams = [...state.teams].sort((a, b) => a.serial - b.serial);
+  const pages = Math.max(1, Math.ceil(teams.length / TEAM_PAGE_SIZE));
   const requested = parseInt(url.searchParams.get("page") || "1", 10);
   const page = Math.min(pages, Math.max(1, Number.isFinite(requested) ? requested : 1));
-  const slice = cards.slice((page - 1) * TEAM_PAGE_SIZE, page * TEAM_PAGE_SIZE);
+  const slice = teams.slice((page - 1) * TEAM_PAGE_SIZE, page * TEAM_PAGE_SIZE);
 
-  const teams = await Promise.all(
-    slice.map(async (team) => ({
-      serial: team.serial,
-      confirmed: team.confirmed,
-      members: await Promise.all(
-        team.members.map(async (m) => ({
-          robloxId: m.robloxId,
-          roblox: m.roblox,
-          username: m.username,
-          discord: m.discord,
-          registered: m.registered,
-          confirmed: m.confirmed,
-          verified: m.verified,
-          submittedAt: m.submittedAt,
-          image: m.registered ? discordImage(m.discordId, m.avatar) : await robloxHeadshot(m.robloxId),
-        }))
-      ),
-    }))
+  const out = await Promise.all(
+    slice.map(async (team) => {
+      const status = teamStatus(state, team);
+      const confirmedById = new Map(status.members.map((m) => [m.p.robloxId, m.confirmed]));
+      const slots = await Promise.all(
+        team.slots.map(async (id) => {
+          const p = id ? state.players[id] : null;
+          if (!p) return null;
+          return memberView(p, confirmedById.get(id) || false, await memberImage(p));
+        })
+      );
+      return { id: team.id, serial: team.serial, confirmed: status.confirmed, slots };
+    })
   );
-  return sendJson(res, 200, { page, pages, total: cards.length, teams });
+  return sendJson(res, 200, { page, pages, total: teams.length, teams: out });
+}
+
+// Every player, for the + menu
+async function handleAdminPlayers(req, res) {
+  if (!requireAdmin(req, res)) return;
+  const state = await withState((s) => s);
+  const serialOf = new Map(state.teams.map((t) => [t.id, t.serial]));
+  const list = Object.values(state.players)
+    .sort((a, b) => a.roblox.localeCompare(b.roblox))
+    .map((p) => ({
+      robloxId: p.robloxId,
+      roblox: p.roblox,
+      username: p.username,
+      registered: p.registered,
+      experience: p.experience,
+      country: p.country,
+      timezone: p.timezone,
+      teamId: p.teamId,
+      teamSerial: p.teamId ? serialOf.get(p.teamId) ?? null : null,
+      image: p.registered ? discordImage(p.discordId, p.avatar) : null,
+    }));
+  return sendJson(res, 200, { players: list });
 }
 
 async function handleAdminRecruit(req, res, url) {
@@ -673,29 +932,75 @@ async function handleAdminRecruit(req, res, url) {
   const id = String(url.searchParams.get("roblox") || "");
   if (!/^\d{1,20}$/.test(id)) return sendJson(res, 400, { error: "Unknown team member." });
 
-  const recruits = await readRecruits();
-  const r = recruits.find((x) => String(x.robloxId) === id);
-  if (!r) {
-    const listed = recruits.flatMap((x) => x.team || []).find((t) => String(t.robloxId) === id);
-    return sendJson(res, 200, { registered: false, robloxId: id, roblox: listed ? listed.username : id });
-  }
+  const state = await withState((s) => s);
+  const p = state.players[id];
+  if (!p) return sendJson(res, 200, { registered: false, robloxId: id, roblox: id });
+  if (!p.registered) return sendJson(res, 200, { registered: false, robloxId: id, roblox: p.roblox });
+
   return sendJson(res, 200, {
     registered: true,
-    robloxId: String(r.robloxId),
-    roblox: r.roblox,
+    robloxId: p.robloxId,
+    roblox: p.roblox,
     record: {
-      submittedAt: r.submittedAt,
-      username: r.username || null,
-      discord: r.discord,
-      discordId: r.discordId,
-      roblox: r.roblox,
-      robloxId: r.robloxId,
-      experience: r.experience,
-      country: r.country,
-      timezone: r.timezone,
-      team: r.team || [],
+      submittedAt: p.submittedAt,
+      username: p.username,
+      discord: p.discord,
+      discordId: p.discordId,
+      roblox: p.roblox,
+      robloxId: p.robloxId,
+      experience: p.experience,
+      country: p.country,
+      timezone: p.timezone,
+      team: p.picks.map((pid) => {
+        const o = state.players[pid];
+        return { username: o ? o.roblox : pid, robloxId: pid, discordId: o ? o.discordId : null };
+      }),
     },
   });
+}
+
+// Remove a player from a slot, or add an unassigned player to an empty slot
+async function handleAdminAction(req, res, pathname) {
+  if (!requireAdmin(req, res)) return;
+  const body = await readBody(req);
+  const teamId = String(body.teamId || "");
+  const robloxId = String(body.robloxId || "");
+
+  if (pathname === "/api/admin/team/remove") {
+    await withState((state) => {
+      const team = findTeam(state, teamId);
+      const idx = team ? team.slots.indexOf(robloxId) : -1;
+      if (idx === -1) throw new PublicError("That player is no longer in this team. Refresh and try again.", 404);
+      team.slots[idx] = null;
+      const p = state.players[robloxId];
+      if (p) {
+        p.teamId = null;
+        if (!p.registered) delete state.players[robloxId];
+      }
+      dedupeState(state);
+    });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === "/api/admin/team/add") {
+    const slotIndex = Number(body.slotIndex);
+    await withState((state) => {
+      const team = findTeam(state, teamId);
+      if (!team) throw new PublicError("That team no longer exists. Refresh and try again.", 404);
+      if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= team.slots.length) {
+        throw new PublicError("That slot doesn't exist.", 400);
+      }
+      if (team.slots[slotIndex]) throw new PublicError("That slot is already filled. Refresh and try again.", 409);
+      const p = state.players[robloxId];
+      if (!p) throw new PublicError("That player doesn't exist any more.", 404);
+      if (p.teamId) throw new PublicError(`${p.roblox} is already in a team.`, 409);
+      team.slots[slotIndex] = robloxId;
+      p.teamId = team.id;
+    });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return sendJson(res, 404, { error: "Unknown admin action." });
 }
 
 // ---------- server ----------
@@ -706,6 +1011,7 @@ const server = http.createServer(async (req, res) => {
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
     if (req.method === "POST" && pathname === "/api/form/register") return await handleRegister(req, res);
+    if (req.method === "POST" && pathname.startsWith("/api/admin/")) return await handleAdminAction(req, res, pathname);
     // HEAD is allowed so uptime monitors (which send HEAD) get a normal answer
     if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Method not allowed" });
 
@@ -736,6 +1042,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (pathname === "/api/admin/teams") return await handleAdminTeams(req, res, url);
+    if (pathname === "/api/admin/players") return await handleAdminPlayers(req, res);
     if (pathname === "/api/admin/recruit") return await handleAdminRecruit(req, res, url);
 
     if (pathname.startsWith("/assets/")) {
@@ -756,6 +1063,10 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, 500, { ok: false, error: "Server error. Please try again." });
   }
 });
+
+const DEDUPE_EVERY_MS = 60 * 60 * 1000;
+setTimeout(runDedupe, 5000).unref();
+setInterval(runDedupe, DEDUPE_EVERY_MS).unref();
 
 server.listen(PORT, () => {
   console.log(`Guts & Blackpowder running at ${PUBLIC_URL}/verification`);
