@@ -579,8 +579,18 @@ function dedupeState(state) {
   }
 }
 
-// Loads the state, creating it from the old registrations on first run
+// In-memory copy of the state. Only one server process runs, so this copy is the source of truth
+// between saves. Supabase is read once at startup (and again only after a failed save or change),
+// so the whole document is not downloaded on every request.
+let cachedState = null;
+
 async function loadState() {
+  if (!cachedState) cachedState = await loadStateFromStore();
+  return cachedState;
+}
+
+// Loads the state from storage, creating it from the old registrations on first run
+async function loadStateFromStore() {
   const existing = await loadStateRaw();
   if (existing) return existing;
 
@@ -618,8 +628,22 @@ function withState(fn) {
   const job = stateQueue.then(async () => {
     const state = await loadState();
     const before = JSON.stringify(state);
-    const result = await fn(state);
-    if (JSON.stringify(state) !== before) await saveState(state);
+    let result;
+    try {
+      result = await fn(state);
+    } catch (err) {
+      // A failed change may have been half-applied to the copy in memory, so reload it from storage next time
+      cachedState = null;
+      throw err;
+    }
+    if (JSON.stringify(state) !== before) {
+      try {
+        await saveState(state);
+      } catch (err) {
+        cachedState = null; // the save did not happen, so do not keep the unsaved copy
+        throw err;
+      }
+    }
     return result;
   });
   stateQueue = job.catch(() => {});
