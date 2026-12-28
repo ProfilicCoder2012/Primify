@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instructions · Guts &amp; Blackpowder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --ink:#0A0908;
+  --neon:#FF6A2B;
+  --neon-soft:rgba(255,106,43,.55);
+  --parch:#EFE4CC;
+  --mute:#B7A994;
+  --dim:#7E7263;
+  --line:#3A332B;
+  --display:"Big Shoulders Display","Arial Narrow",sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;
+  min-height:100dvh;
+  background:var(--ink) url("/assets/bg.png") center / cover no-repeat;
+  color:var(--parch);
+  font:400 15px/1.6 var(--body);
+  display:grid;
+  place-items:center;
+  padding:max(20px, env(safe-area-inset-top,0px)) max(20px, env(safe-area-inset-right,0px)) max(20px, env(safe-area-inset-bottom,0px)) max(20px, env(safe-area-inset-left,0px));
+}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.35), rgba(0,0,0,.85));pointer-events:none}
+@media (min-width:701px){ body{background-attachment:fixed} }
+
+.card{
+  position:relative;
+  width:min(560px, 100%);
+  background:rgba(8,7,6,.94);
+  border:1.5px solid var(--neon);
+  border-radius:6px;
+  padding:clamp(24px,5vw,40px) clamp(20px,5vw,36px);
+  text-align:center;
+  box-shadow:
+    0 0 0 1px rgba(255,106,43,.15),
+    0 0 18px 2px var(--neon-soft),
+    0 0 60px 6px rgba(255,106,43,.18),
+    inset 0 0 28px rgba(255,106,43,.08);
+  animation:flicker 6s infinite;
+}
+@keyframes flicker{
+  0%,100%{opacity:1}
+  92%{opacity:1}
+  93%{opacity:.82}
+  94%{opacity:1}
+  97%{opacity:.9}
+}
+@media (prefers-reduced-motion: reduce){.card{animation:none}}
+
+.logo{margin:0 auto 6px;width:64px;height:64px;display:block;filter:drop-shadow(0 0 8px var(--neon-soft))}
+.logo-title{
+  margin:6px 0 4px;
+  font:900 clamp(40px,9vw,56px)/.95 var(--display);
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  color:var(--parch);
+  text-shadow:0 0 10px rgba(255,106,43,.6), 0 0 28px rgba(255,106,43,.35);
+}
+.logo-sub{margin:0 0 18px;font:500 11px/1 var(--body);letter-spacing:.32em;text-transform:uppercase;color:var(--neon)}
+.rule{height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);margin:0 0 18px;opacity:.6}
+
+/* the scrolling instructions box */
+.scroll{
+  text-align:left;
+  max-height:min(52dvh, 430px);
+  overflow-y:auto;
+  padding:6px 14px 6px 6px;
+  border:1px solid var(--line);
+  border-radius:4px;
+  background:rgba(0,0,0,.35);
+  scrollbar-color:var(--neon) #120602;
+}
+.scroll:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.scroll section{padding:14px 8px 4px}
+.scroll section + section{border-top:1px dashed var(--line)}
+.scroll h2{margin:0 0 8px;font:800 18px/1.1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--neon)}
+.scroll p{margin:0 0 10px;color:var(--mute);font-size:14.5px;line-height:1.7}
+.scroll p strong{color:var(--parch);font-weight:600}
+.scroll ol{margin:0 0 10px;padding-left:22px;color:var(--mute);font-size:14.5px;line-height:1.7}
+.scroll li{margin-bottom:6px}
+.scroll a{color:var(--neon)}
+
+.decl{
+  margin:18px 8px 14px;
+  padding:14px;
+  border:1px solid var(--neon);
+  border-radius:4px;
+  background:rgba(255,106,43,.06);
+  transition:opacity .2s;
+}
+.decl.locked{opacity:.45}
+.decl label{display:flex;gap:12px;align-items:flex-start;cursor:pointer;color:var(--parch);font-size:14.5px;line-height:1.6}
+.decl input{appearance:none;flex:none;width:20px;height:20px;margin-top:2px;border:1.5px solid var(--neon);border-radius:3px;background:#050403;cursor:pointer;display:grid;place-items:center}
+.decl input::after{content:"";width:10px;height:10px;background:var(--neon);border-radius:1px;transform:scale(0);transition:transform .12s}
+.decl input:checked::after{transform:scale(1);box-shadow:0 0 8px var(--neon)}
+.decl input:disabled{cursor:not-allowed}
+.decl input:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+
+.hint{margin:0 0 14px;font:500 12px/1.5 var(--body);letter-spacing:.04em;color:var(--dim)}
+
+.btn{
+  appearance:none;
+  cursor:pointer;
+  width:100%;
+  display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  padding:16px 22px;
+  background:transparent;
+  color:var(--neon);
+  border:1.5px solid var(--neon);
+  border-radius:3px;
+  font:800 17px/1 var(--display);
+  text-transform:uppercase;
+  letter-spacing:.2em;
+  text-shadow:0 0 8px var(--neon-soft);
+  box-shadow:0 0 14px var(--neon-soft), inset 0 0 12px rgba(255,106,43,.1);
+  transition:background .18s, color .18s, box-shadow .18s, transform .12s, opacity .18s;
+}
+.btn:hover:not(:disabled){background:var(--neon);color:#120602;text-shadow:none;box-shadow:0 0 26px var(--neon), 0 0 60px rgba(255,106,43,.35)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.99)}
+.btn:focus-visible{outline:2px solid var(--parch);outline-offset:4px}
+.btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;text-shadow:none}
+.fine{margin:14px 0 0;font:400 11px/1.5 var(--body);color:var(--dim);letter-spacing:.02em}
+</style>
+</head>
+<body>
+
+<main class="card" role="main">
+  <!-- Custom emblem: crossed muskets over a fuse-lit crest -->
+  <svg class="logo" viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="#FF6A2B" stroke-width="2.2" stroke-linecap="round">
+    <path d="M36 6 L62 16 V36 C62 52 50 62 36 66 C22 62 10 52 10 36 V16 Z" stroke-linejoin="round"/>
+    <path d="M22 50 L52 20"/>
+    <path d="M50 50 L20 20"/>
+    <circle cx="36" cy="35" r="4.5" fill="#FF6A2B" stroke="none"/>
+    <path d="M36 30.5 C36 26 40 24 43 22" stroke-width="1.6"/>
+  </svg>
+
+  <h1 class="logo-title">Instructions</h1>
+  <p class="logo-sub">Guts &amp; Blackpowder · PvP Muster</p>
+  <div class="rule" aria-hidden="true"></div>
+
+  <div class="scroll" id="scroll" tabindex="0" role="region" aria-label="Instructions. Scroll to the bottom to continue.">
+    <section>
+      <h2>What this is</h2>
+      <p>This website helps you sign up for the PvP event run by <strong>Primo29999</strong> and <strong>Func</strong>. Signing up here tells us who is taking part, which team you are on, and who you should be matched against.</p>
+    </section>
+
+    <section>
+      <h2>Why we ask you to sign in</h2>
+      <p>We use <strong>Discord's official sign-in (OAuth2)</strong> to confirm who you are. This stops fake accounts and phishing. You only give us your Discord identity. We never see your password, and we never post anything for you.</p>
+      <p>We also look up your <strong>Roblox username</strong> through Bloxlink, so we know which Roblox account is yours.</p>
+    </section>
+
+    <section>
+      <h2>New to Discord or Roblox?</h2>
+      <p>If you don't feel comfortable signing in here, go to the official Discord website at <a href="https://discord.com" target="_blank" rel="noopener">discord.com</a> and create your account there. Then come back here. You will only need to approve the sign-in.</p>
+      <p>It works the same way for Roblox. Sign up at the official site, <a href="https://www.roblox.com" target="_blank" rel="noopener">roblox.com</a>, first if you need to.</p>
+    </section>
+
+    <section>
+      <h2>Your country and timezone</h2>
+      <p>This site does not track your location with GPS or any other trick. We trust you to enter your real country. The timezones you can pick come from the country you choose, so choose the timezone you really live in.</p>
+    </section>
+
+    <section>
+      <h2>Your experience</h2>
+      <p>Please be honest about your experience and skill. We use it to pair you fairly with opponents at a similar level.</p>
+    </section>
+
+    <section>
+      <h2>Your preferred team</h2>
+      <p>Each person you list must already have a Roblox account. If someone on your list has no Discord account linked on Bloxlink, tell the organizers, because we can't match them automatically.</p>
+    </section>
+
+    <section>
+      <h2>Wrong account? Fix it</h2>
+      <p>Discord and Bloxlink can sometimes point to the wrong account. This can happen if you have an alt on both Roblox and Discord. To fix it:</p>
+      <ol>
+        <li>Go to <a href="https://discord.com" target="_blank" rel="noopener">discord.com</a> and switch to the Discord account you actually want to register with.</li>
+        <li>Go to <a href="https://blox.link" target="_blank" rel="noopener">blox.link</a>, open <strong>Verification</strong>, and link the Roblox account you actually want to use.</li>
+        <li>Come back here and verify again. If the form is already open, press <strong>Wrong username?</strong> next to your name.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Declaration</h2>
+      <div class="decl locked" id="decl">
+        <label>
+          <input type="checkbox" id="agree" disabled>
+          <span>I have read the Instructions and fully understand what they imply, and I can competently use this service.</span>
+        </label>
+      </div>
+    </section>
+  </div>
+
+  <p class="hint" id="hint">Scroll to the bottom of the box above to continue.</p>
+
+  <button class="btn" id="next" type="button" disabled>
+    <span id="next-label">Keep Scrolling</span>
+    <span aria-hidden="true">→</span>
+  </button>
+
+  <p class="fine">Nothing is shared or posted until you sign in on the next page.</p>
+</main>
+
+<script>
+const box = document.getElementById("scroll");
+const decl = document.getElementById("decl");
+const agree = document.getElementById("agree");
+const next = document.getElementById("next");
+const nextLabel = document.getElementById("next-label");
+const hint = document.getElementById("hint");
+
+let reached = false;
+
+// Once the box has been scrolled to the bottom (or it fits without scrolling), the declaration unlocks.
+function checkBottom() {
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight <= 6;
+  if (atEnd && !reached) {
+    reached = true;
+    agree.disabled = false;
+    decl.classList.remove("locked");
+    hint.textContent = "Tick the declaration to continue.";
+  }
+  render();
+}
+
+function render() {
+  if (!reached) {
+    nextLabel.textContent = "Keep Scrolling";
+    next.disabled = true;
+    return;
+  }
+  nextLabel.textContent = "Proceed";
+  next.disabled = !agree.checked;
+}
+
+box.addEventListener("scroll", checkBottom, { passive: true });
+window.addEventListener("resize", checkBottom);
+agree.addEventListener("change", render);
+
+next.addEventListener("click", () => {
+  if (!next.disabled) window.location.href = "/verification";
+});
+
+checkBottom();
+</script>
+</body>
+</html>
