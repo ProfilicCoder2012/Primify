@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Team Log · Guts &amp; Blackpowder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --ink:#0A0908;
+  --panel:#0D0B09;
+  --neon:#FF6A2B;
+  --neon-soft:rgba(255,106,43,.55);
+  --parch:#EFE4CC;
+  --mute:#B7A994;
+  --dim:#7E7263;
+  --brass:#C9A46A;
+  --line:#3A332B;
+  --ok:#3FD67A;
+  --err:#FF8A66;
+  --display:"Big Shoulders Display","Arial Narrow",sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100dvh;
+  background:var(--ink);
+  color:var(--parch);
+  font:400 14px/1.55 var(--body);
+  padding:max(16px, env(safe-area-inset-top,0px)) max(16px, env(safe-area-inset-right,0px)) max(24px, env(safe-area-inset-bottom,0px)) max(16px, env(safe-area-inset-left,0px));
+}
+
+/* the one neon frame around the whole log */
+.page{
+  max-width:1200px;
+  margin:0 auto;
+  border:1.5px solid var(--neon);
+  border-radius:6px;
+  padding:clamp(18px,3vw,30px);
+  background:var(--panel);
+  box-shadow:0 0 0 1px rgba(255,106,43,.15), 0 0 18px 2px var(--neon-soft), 0 0 60px 6px rgba(255,106,43,.14);
+}
+
+header.top{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;
+  border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px;
+}
+.kicker{margin:0;font:500 11px/1 var(--body);letter-spacing:.3em;text-transform:uppercase;color:var(--neon)}
+h1{margin:8px 0 4px;font:900 clamp(40px,7vw,60px)/.95 var(--display);text-transform:uppercase;letter-spacing:.04em;text-shadow:0 0 10px rgba(255,106,43,.6),0 0 28px rgba(255,106,43,.35)}
+.who{margin:0;font:400 12px/1.4 var(--mono);color:var(--dim);letter-spacing:.04em}
+
+/* pagination */
+.pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pager-bottom{justify-content:center;margin-top:28px}
+.arrow-btn{
+  appearance:none;width:44px;height:44px;flex:none;
+  border:1.5px solid var(--neon);background:transparent;color:var(--neon);border-radius:3px;
+  font:800 24px/1 var(--display);cursor:pointer;
+  box-shadow:0 0 12px var(--neon-soft);
+  transition:background .15s,color .15s;
+}
+.arrow-btn:hover{background:var(--neon);color:#120602}
+.arrow-btn:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.pager-label{font:500 12px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);text-align:center;min-width:180px}
+
+/* team boxes, flowing side by side */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr));gap:28px}
+.team{
+  min-width:0;
+  border:1.5px solid var(--neon);border-radius:5px;padding:18px;
+  background:rgba(8,7,6,.92);
+  box-shadow:0 0 14px rgba(255,106,43,.28), inset 0 0 22px rgba(255,106,43,.06);
+}
+/* Developer's note: team numbers are serial, in order of first registration */
+.team-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.team-title{margin:0;font:900 32px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;text-shadow:0 0 10px rgba(255,106,43,.35)}
+.badge{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;border:1px solid;border-radius:2px}
+.badge.ok{color:var(--ok);border-color:var(--ok);background:rgba(63,214,122,.1)}
+.badge.no{color:var(--mute);border-color:var(--line)}
+
+.cols{display:grid;grid-template-columns:repeat(var(--n,1),minmax(0,1fr));gap:12px}
+.cell{min-width:0;text-align:center}
+.photo{
+  display:block;width:100%;max-width:120px;aspect-ratio:1;margin:0 auto;
+  border:2px solid var(--neon);border-radius:4px;background:#000;object-fit:cover;
+  box-shadow:0 0 10px var(--neon-soft);cursor:pointer;
+}
+.photo:focus-visible{outline:2px solid var(--parch);outline-offset:3px}
+.photo-empty{display:grid;place-items:center;color:var(--dim);font:500 11px/1.3 var(--mono);cursor:default}
+.name{margin:10px 0 2px;font:800 17px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+.sub{font:400 12px/1.4 var(--mono);color:var(--mute);overflow-wrap:anywhere;min-height:1.4em}
+.more{
+  appearance:none;background:none;border:0;padding:6px 0 0;margin:0;cursor:pointer;
+  color:var(--neon);font:500 12px/1.35 var(--body);text-decoration:underline;text-underline-offset:3px;
+}
+.more:focus-visible{outline:2px solid var(--parch);outline-offset:3px;border-radius:2px}
+
+.row{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.row-label{margin-bottom:8px;font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+.status-yes{color:var(--ok);font:600 13px/1.3 var(--body)}
+.status-no{color:var(--err);font:600 13px/1.3 var(--body)}
+.time{font:400 12px/1.4 var(--mono);color:var(--parch);overflow-wrap:anywhere}
+
+.notice{text-align:center;color:var(--mute);font:500 13px/1.5 var(--mono);letter-spacing:.04em;margin:24px 0}
+.notice.err{color:var(--err)}
+
+/* sign-in gate */
+.gate{text-align:center;padding:30px 0}
+.gate p{color:var(--mute);margin:0 0 20px}
+.denied{color:var(--err)!important}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:12px;
+  padding:16px 24px;border:1.5px solid var(--neon);border-radius:3px;
+  color:var(--neon);background:transparent;text-decoration:none;
+  font:800 17px/1 var(--display);text-transform:uppercase;letter-spacing:.2em;
+  text-shadow:0 0 8px var(--neon-soft);box-shadow:0 0 14px var(--neon-soft);
+  transition:background .18s,color .18s;
+}
+.btn:hover{background:var(--neon);color:#120602;text-shadow:none}
+.btn:focus-visible{outline:2px solid var(--parch);outline-offset:4px}
+
+/* individual details popup, in log format */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:grid;place-items:center;padding:16px;z-index:50}
+.sheet{
+  width:min(780px,100%);max-height:88dvh;overflow:auto;
+  border:1.5px solid var(--neon);border-radius:5px;background:#080706;padding:20px;
+  box-shadow:0 0 0 1px rgba(255,106,43,.15), 0 0 24px 2px var(--neon-soft);
+}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+.sheet-head h2{margin:0;font:900 26px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
+.close{
+  appearance:none;flex:none;background:transparent;border:1px solid var(--neon);color:var(--neon);
+  padding:9px 14px;border-radius:2px;font:500 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
+}
+.close:hover{background:var(--neon);color:#120602}
+.log{font:400 12.5px/1.65 var(--mono);color:var(--parch)}
+.log-line{white-space:pre-wrap;overflow-wrap:anywhere}
+.log .ts{color:var(--mute)}
+.log .lvl{color:var(--neon)}
+.log .key{color:var(--brass)}
+.log .err{color:var(--err)}
+</style>
+</head>
+<body>
+
+<main class="page">
+  <header class="top">
+    <div>
+      <p class="kicker">Guts &amp; Blackpowder · Admin</p>
+      <h1>Team Log</h1>
+      <p class="who" id="who"></p>
+    </div>
+    <nav class="pager" id="pager-top" hidden>
+      <button class="arrow-btn" type="button" data-dir="back" aria-label="Previous page">&#8249;</button>
+      <span class="pager-label" data-role="label"></span>
+      <button class="arrow-btn" type="button" data-dir="next" aria-label="Next page">&#8250;</button>
+    </nav>
+  </header>
+
+  <p class="notice" id="loading">Checking access...</p>
+
+  <section class="gate" id="gate" hidden>
+    <p id="gate-msg">Sign in with an organizer Discord account to open the team log.</p>
+    <p class="denied" id="denied" hidden>Sign-in didn't work, or that Discord account isn't on the admin list.</p>
+    <a class="btn" href="/auth/discord/admin"><span>Sign in with Discord</span><span aria-hidden="true">→</span></a>
+  </section>
+
+  <div class="grid" id="grid" hidden></div>
+
+  <nav class="pager pager-bottom" id="pager-bottom" hidden>
+    <button class="arrow-btn" type="button" data-dir="back" aria-label="Previous page">&#8249;</button>
+    <span class="pager-label" data-role="label"></span>
+    <button class="arrow-btn" type="button" data-dir="next" aria-label="Next page">&#8250;</button>
+  </nav>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="log-title">
+    <div class="sheet-head">
+      <h2 id="log-title"></h2>
+      <button class="close" type="button" id="close">Close</button>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { page: 1, pages: 1, total: 0 };
+
+// Builds elements with textContent only, so names from Discord or Roblox are never run as HTML
+function h(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function fmtTime(iso) {
+  if (!iso) return "not registered";
+  return new Date(iso).toLocaleString(undefined, {
+    day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+}
+
+function showGate(denied) {
+  $("loading").hidden = true;
+  $("grid").hidden = true;
+  $("pager-top").hidden = true;
+  $("pager-bottom").hidden = true;
+  $("gate").hidden = false;
+  $("denied").hidden = !denied;
+}
+
+function updatePagers() {
+  const label = `Page ${state.page} of ${state.pages} · ${state.total} team${state.total === 1 ? "" : "s"}`;
+  document.querySelectorAll(".pager").forEach((p) => {
+    p.hidden = state.total === 0;
+    p.querySelector('[data-dir="back"]').hidden = state.page <= 1;
+    p.querySelector('[data-dir="next"]').hidden = state.page >= state.pages;
+    p.querySelector('[data-role="label"]').textContent = label;
+  });
+}
+
+function statusRow(label, members, render) {
+  const row = h("div", "row");
+  row.append(h("div", "row-label", label));
+  const cols = h("div", "cols");
+  cols.style.setProperty("--n", String(members.length));
+  members.forEach((m) => {
+    const cell = h("div", "cell");
+    cell.append(render(m));
+    cols.append(cell);
+  });
+  row.append(cols);
+  return row;
+}
+
+function memberCell(m) {
+  const cell = h("div", "cell");
+  const open = () => openDetail(m.robloxId, m.roblox);
+
+  let photo;
+  if (m.image) {
+    photo = document.createElement("img");
+    photo.className = "photo";
+    photo.src = m.image;
+    photo.alt = `${m.roblox} profile picture`;
+    photo.loading = "lazy";
+    photo.referrerPolicy = "no-referrer";
+  } else {
+    photo = h("div", "photo photo-empty", "no picture");
+  }
+  photo.tabIndex = 0;
+  photo.addEventListener("click", open);
+  photo.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+
+  const more = h("button", "more", "Click to see individual details");
+  more.type = "button";
+  more.addEventListener("click", open);
+
+  cell.append(
+    photo,
+    h("div", "name", m.roblox),
+    h("div", "sub", m.username ? `@${m.username}` : (m.registered ? "" : "not registered yet")),
+    more
+  );
+  return cell;
+}
+
+function renderTeam(team) {
+  const box = h("article", "team");
+
+  const head = h("div", "team-head");
+  head.append(
+    h("h2", "team-title", `Team ${team.serial}`),
+    h("span", team.confirmed ? "badge ok" : "badge no", team.confirmed ? "Team Confirmed" : "Awaiting picks")
+  );
+  box.append(head);
+
+  const cols = h("div", "cols");
+  cols.style.setProperty("--n", String(team.members.length));
+  team.members.forEach((m) => cols.append(memberCell(m)));
+  box.append(cols);
+
+  box.append(statusRow("Verification", team.members, (m) =>
+    m.verified ? h("span", "status-yes", "Verified") : h("span", "status-no", "Not verified")));
+  box.append(statusRow("Team confirmation", team.members, (m) =>
+    m.confirmed ? h("span", "status-yes", "Team Confirmed") : h("span", "status-no", "Not confirmed")));
+  box.append(statusRow("Registration timestamp", team.members, (m) =>
+    h("span", "time", m.submittedAt ? fmtTime(m.submittedAt) : "—")));
+
+  return box;
+}
+
+async function go(page) {
+  const grid = $("grid");
+  grid.hidden = false;
+  grid.innerHTML = "";
+  grid.append(h("p", "notice", "Loading teams..."));
+  try {
+    const res = await fetch(`/api/admin/teams?page=${page}`, { cache: "no-store" });
+    if (res.status === 401) return showGate(false);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not load teams.");
+
+    state.page = data.page;
+    state.pages = data.pages;
+    state.total = data.total;
+    grid.innerHTML = "";
+    if (!data.teams.length) {
+      grid.append(h("p", "notice", "No teams yet. They appear here once someone registers."));
+    }
+    data.teams.forEach((t) => grid.append(renderTeam(t)));
+    updatePagers();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (err) {
+    grid.innerHTML = "";
+    grid.append(h("p", "notice err", err.message));
+  }
+}
+
+// Turns one member's record into log lines
+function logLines(data) {
+  if (!data.registered) {
+    return [{
+      ts: "no record",
+      level: "WARN",
+      key: "recruit.missing",
+      value: `${data.roblox} (roblox ${data.robloxId}) has not completed the form`,
+    }];
+  }
+  const r = data.record;
+  const ts = r.submittedAt;
+  const team = r.team || [];
+  const rows = [
+    ["recruit.registered", "submitted"],
+    ["discord.username", r.username || "-"],
+    ["discord.display", r.discord || "-"],
+    ["discord.id", r.discordId || "-"],
+    ["roblox.username", r.roblox],
+    ["roblox.id", r.robloxId],
+    ["form.experience", (r.experience || []).join(", ") || "-"],
+    ["form.country", r.country || "-"],
+    ["form.timezone", r.timezone || "-"],
+  ];
+  const lines = rows.map(([key, value]) => ({ ts, level: "INFO", key, value: String(value) }));
+  if (!team.length) lines.push({ ts, level: "INFO", key: "form.team", value: "none listed" });
+  team.forEach((t, i) => lines.push({
+    ts,
+    level: "INFO",
+    key: `form.team[${i + 1}]`,
+    value: `${t.username} · roblox ${t.robloxId} · discord ${t.discordId || "not linked"}`,
+  }));
+  return lines;
+}
+
+function logLine(line) {
+  const div = h("div", "log-line");
+  div.append(
+    h("span", "ts", `[${line.ts || "-"}]`), " ",
+    h("span", "lvl", line.level.padEnd(5)), " ",
+    h("span", "key", line.key.padEnd(18)), " ",
+    h("span", "val", line.value)
+  );
+  return div;
+}
+
+function closeModal() { $("modal").hidden = true; }
+
+async function openDetail(robloxId, name) {
+  $("log-title").textContent = `${name} · details`;
+  const log = $("log");
+  log.innerHTML = "";
+  log.append(h("div", "log-line", "Loading record..."));
+  $("modal").hidden = false;
+  try {
+    const res = await fetch(`/api/admin/recruit?roblox=${encodeURIComponent(robloxId)}`, { cache: "no-store" });
+    if (res.status === 401) {
+      closeModal();
+      return showGate(false);
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not load this record.");
+    log.innerHTML = "";
+    logLines(data).forEach((l) => log.append(logLine(l)));
+  } catch (err) {
+    log.innerHTML = "";
+    log.append(h("div", "log-line err", err.message));
+  }
+}
+
+$("close").addEventListener("click", closeModal);
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+// Both pagers share one handler; back is hidden on page 1 and next on the last page
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-dir]");
+  if (!btn || btn.hidden) return;
+  go(state.page + (btn.dataset.dir === "next" ? 1 : -1));
+});
+
+(async () => {
+  const denied = new URLSearchParams(location.search).has("denied");
+  try {
+    const res = await fetch("/api/admin/session", { cache: "no-store" });
+    if (!res.ok) return showGate(denied);
+    const s = await res.json();
+    $("who").textContent = `Signed in as ${s.username}`;
+    $("loading").hidden = true;
+    $("gate").hidden = true;
+    await go(1);
+  } catch {
+    showGate(false);
+    $("gate-msg").textContent = "Could not reach the server. Refresh and try again.";
+  }
+})();
+</script>
+</body>
+</html>
