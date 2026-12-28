@@ -11,6 +11,8 @@
 //                           generated on start, so everyone must verify again after a restart.
 //   DATA_DIR                Optional. Where recruits.json is saved (default ./data).
 //   PORT                    Optional. Defaults to 3000.
+//   ADMIN_USERNAMES         Optional. Comma-separated Discord usernames allowed into /admin.
+//                           Defaults to the organizer list in this file.
 //
 // Discord redirect URI to register: <PUBLIC_URL>/auth/discord/callback
 
@@ -152,7 +154,8 @@ function readSession(req) {
 
 // ---------- Discord + Bloxlink (login) ----------
 
-async function verifyAccount(code) {
+// Exchanges a Discord OAuth code and returns the Discord user (identify scope)
+async function discordUserFromCode(code) {
   // 1. Exchange the code for a token (needs the client secret, so this stays on the server)
   const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
     method: "POST",
@@ -173,7 +176,11 @@ async function verifyAccount(code) {
     headers: { Authorization: `Bearer ${access_token}` },
   });
   if (!userRes.ok) throw new PublicError("Could not read your Discord profile. Please try again.");
-  const user = await userRes.json();
+  return userRes.json();
+}
+
+async function verifyAccount(code) {
+  const user = await discordUserFromCode(code);
 
   // 3. Bloxlink: Discord ID -> Roblox ID
   const bloxUrl = GUILD_ID
@@ -200,6 +207,8 @@ async function verifyAccount(code) {
     discordId: String(user.id),
     roblox: rbx.name,
     robloxId: String(robloxId),
+    username: user.username,
+    avatar: user.avatar || null,
   };
 }
 
@@ -279,13 +288,15 @@ function addRecruit(entry) {
 
 // ---------- route handlers ----------
 
-function handleDiscordStart(req, res) {
+// flow: null for verification, "admin" for the admin log sign-in
+function sendToDiscord(res, flow) {
   if (!DISCORD_CLIENT_ID || !DISCORD_CLIENT_SECRET || !BLOXLINK_API_KEY) {
     console.error("Missing DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET or BLOXLINK_API_KEY");
-    return sendJson(res, 500, { error: "Verification is not configured yet." });
+    return sendJson(res, 500, { error: "Sign-in is not configured yet." });
   }
   const state = crypto.randomBytes(24).toString("base64url");
   addCookie(res, "gb_state", state, 600);
+  addCookie(res, "gb_flow", flow || "", flow ? 600 : 0);
 
   const params = new URLSearchParams({
     client_id: DISCORD_CLIENT_ID,
@@ -297,9 +308,18 @@ function handleDiscordStart(req, res) {
   redirect(res, `https://discord.com/oauth2/authorize?${params.toString()}`);
 }
 
+function handleDiscordStart(req, res) {
+  return sendToDiscord(res, null);
+}
+
 async function handleDiscordCallback(req, res, url) {
-  const expectedState = parseCookies(req).gb_state;
+  const cookies = parseCookies(req);
+  const expectedState = cookies.gb_state;
+  const isAdminFlow = cookies.gb_flow === "admin";
   addCookie(res, "gb_state", "", 0); // one-time use
+  addCookie(res, "gb_flow", "", 0);
+
+  if (isAdminFlow) return handleAdminCallback(res, url, expectedState);
 
   if (url.searchParams.get("error")) {
     storeResult(res, { ok: false, error: "Discord login was cancelled." });
@@ -426,12 +446,217 @@ async function handleRegister(req, res) {
     discordId: session.discordId,
     roblox: session.roblox,
     robloxId: session.robloxId,
+    username: session.username || null,
+    avatar: session.avatar || null,
     experience,
     country: country.country,
     timezone,
     team,
   });
   return sendJson(res, 200, { ok: true, warnings: Object.values(warnings) });
+}
+
+// ---------- admin team log ----------
+
+const ADMIN_SECONDS = 2 * 60 * 60;
+const TEAM_PAGE_SIZE = 4;
+const ADMIN_USERNAMES = new Set(
+  (process.env.ADMIN_USERNAMES || "primo29999,sebb1978100,mattoo3842,ldonothavesocialanxietyy")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function isAdminUsername(name) {
+  return !!name && ADMIN_USERNAMES.has(String(name).toLowerCase());
+}
+
+// Checks the signed gb_admin cookie. The username list is checked on every request.
+function readAdmin(req) {
+  const raw = parseCookies(req).gb_admin;
+  if (!raw || !raw.includes(".")) return null;
+  const [body, sig] = raw.split(".");
+  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (data.typ !== "admin" || !(data.exp > Date.now()) || !isAdminUsername(data.username)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function requireAdmin(req, res) {
+  const admin = readAdmin(req);
+  if (!admin) {
+    sendJson(res, 401, { error: "Sign in with an admin Discord account." });
+    return null;
+  }
+  return admin;
+}
+
+async function handleAdminCallback(res, url, expectedState) {
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (url.searchParams.get("error") || !code || !state || !expectedState || !safeEqual(state, expectedState)) {
+    return redirect(res, "/admin?denied=1");
+  }
+  try {
+    const user = await discordUserFromCode(code);
+    if (!isAdminUsername(user.username)) return redirect(res, "/admin?denied=1");
+    addCookie(
+      res,
+      "gb_admin",
+      signSession({ typ: "admin", username: user.username, exp: Date.now() + ADMIN_SECONDS * 1000 }),
+      ADMIN_SECONDS
+    );
+    return redirect(res, "/admin");
+  } catch (err) {
+    if (!(err instanceof PublicError)) console.error("Admin login failed:", err);
+    return redirect(res, "/admin?denied=1");
+  }
+}
+
+// Discord avatar URL. Members with no custom avatar get Discord's default one.
+function discordImage(discordId, avatar) {
+  if (!discordId) return null;
+  if (avatar) return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.png?size=256`;
+  let index = 0;
+  try {
+    index = Number((BigInt(discordId) >> 22n) % 6n);
+  } catch {
+    index = 0;
+  }
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+
+// Roblox headshot, used for teammates who have not registered (no Discord avatar available).
+const headshotCache = new Map();
+const HEADSHOT_TTL_MS = 60 * 60 * 1000;
+
+async function robloxHeadshot(robloxId) {
+  const hit = headshotCache.get(robloxId);
+  if (hit && hit.until > Date.now()) return hit.url;
+  try {
+    const res = await fetch(
+      `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${encodeURIComponent(robloxId)}&size=150x150&format=Png&isCircular=false`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!res.ok) return null;
+    const body = await res.json();
+    const url = body.data?.[0]?.imageUrl || null;
+    if (url) headshotCache.set(robloxId, { url, until: Date.now() + HEADSHOT_TTL_MS });
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+// Groups registrations into teams. A team is the set of Roblox IDs a registrant listed
+// (themselves plus teammates). Serial numbers follow each team's first registration.
+// A member is confirmed when their own list matches the team; a team is confirmed when all its members are.
+function buildTeamIndex(recruits) {
+  const sorted = [...recruits].sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)));
+  const byId = new Map();
+  const nameById = new Map();
+  for (const r of sorted) {
+    byId.set(String(r.robloxId), r);
+    nameById.set(String(r.robloxId), r.roblox);
+  }
+  for (const r of sorted) {
+    for (const t of r.team || []) {
+      if (!nameById.has(String(t.robloxId))) nameById.set(String(t.robloxId), t.username);
+    }
+  }
+
+  const keyOf = (r) =>
+    [...new Set([String(r.robloxId), ...(r.team || []).map((t) => String(t.robloxId))])].sort().join(",");
+
+  const teams = new Map();
+  for (const r of sorted) {
+    const key = keyOf(r);
+    if (!teams.has(key)) teams.set(key, { key, ids: key.split(",") });
+  }
+
+  return [...teams.values()].map((t, i) => {
+    const members = t.ids.map((id) => {
+      const rec = byId.get(id);
+      return {
+        robloxId: id,
+        roblox: rec ? rec.roblox : nameById.get(id) || id,
+        username: rec ? rec.username || null : null,
+        discordId: rec ? rec.discordId : null,
+        avatar: rec ? rec.avatar || null : null,
+        discord: rec ? rec.discord : null,
+        registered: !!rec,
+        confirmed: !!rec && keyOf(rec) === t.key,
+        verified: !!rec,
+        submittedAt: rec ? rec.submittedAt : null,
+      };
+    });
+    return { serial: i + 1, confirmed: members.every((m) => m.confirmed), members };
+  });
+}
+
+async function handleAdminTeams(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+  const cards = buildTeamIndex(await readRecruits());
+  const pages = Math.max(1, Math.ceil(cards.length / TEAM_PAGE_SIZE));
+  const requested = parseInt(url.searchParams.get("page") || "1", 10);
+  const page = Math.min(pages, Math.max(1, Number.isFinite(requested) ? requested : 1));
+  const slice = cards.slice((page - 1) * TEAM_PAGE_SIZE, page * TEAM_PAGE_SIZE);
+
+  const teams = await Promise.all(
+    slice.map(async (team) => ({
+      serial: team.serial,
+      confirmed: team.confirmed,
+      members: await Promise.all(
+        team.members.map(async (m) => ({
+          robloxId: m.robloxId,
+          roblox: m.roblox,
+          username: m.username,
+          discord: m.discord,
+          registered: m.registered,
+          confirmed: m.confirmed,
+          verified: m.verified,
+          submittedAt: m.submittedAt,
+          image: m.registered ? discordImage(m.discordId, m.avatar) : await robloxHeadshot(m.robloxId),
+        }))
+      ),
+    }))
+  );
+  return sendJson(res, 200, { page, pages, total: cards.length, teams });
+}
+
+async function handleAdminRecruit(req, res, url) {
+  if (!requireAdmin(req, res)) return;
+  const id = String(url.searchParams.get("roblox") || "");
+  if (!/^\d{1,20}$/.test(id)) return sendJson(res, 400, { error: "Unknown team member." });
+
+  const recruits = await readRecruits();
+  const r = recruits.find((x) => String(x.robloxId) === id);
+  if (!r) {
+    const listed = recruits.flatMap((x) => x.team || []).find((t) => String(t.robloxId) === id);
+    return sendJson(res, 200, { registered: false, robloxId: id, roblox: listed ? listed.username : id });
+  }
+  return sendJson(res, 200, {
+    registered: true,
+    robloxId: String(r.robloxId),
+    roblox: r.roblox,
+    record: {
+      submittedAt: r.submittedAt,
+      username: r.username || null,
+      discord: r.discord,
+      discordId: r.discordId,
+      roblox: r.roblox,
+      robloxId: r.robloxId,
+      experience: r.experience,
+      country: r.country,
+      timezone: r.timezone,
+      team: r.team || [],
+    },
+  });
 }
 
 // ---------- server ----------
@@ -447,13 +672,27 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/") return redirect(res, "/verification");
     if (pathname === "/verification") return sendFile(res, path.join(PUBLIC_DIR, "verification.html"));
     if (pathname === "/form") return sendFile(res, path.join(PUBLIC_DIR, "form.html"));
+    if (pathname === "/admin") return sendFile(res, path.join(PUBLIC_DIR, "admin.html"));
+    if (pathname === "/admin/logout") {
+      addCookie(res, "gb_admin", "", 0);
+      return redirect(res, "/admin");
+    }
 
     if (pathname === "/auth/discord") return handleDiscordStart(req, res);
+    if (pathname === "/auth/discord/admin") return sendToDiscord(res, "admin");
     if (pathname === "/auth/discord/callback") return await handleDiscordCallback(req, res, url);
     if (pathname === "/api/verify/result") return handleVerifyResult(req, res);
 
     if (pathname === "/api/form/session") return handleSession(req, res);
     if (pathname === "/api/form/timezones") return await handleTimezones(req, res, url);
+
+    if (pathname === "/api/admin/session") {
+      const admin = requireAdmin(req, res);
+      if (admin) sendJson(res, 200, { username: admin.username });
+      return;
+    }
+    if (pathname === "/api/admin/teams") return await handleAdminTeams(req, res, url);
+    if (pathname === "/api/admin/recruit") return await handleAdminRecruit(req, res, url);
 
     if (pathname.startsWith("/assets/")) {
       const assetsDir = path.join(PUBLIC_DIR, "assets");
